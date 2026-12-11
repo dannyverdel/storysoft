@@ -283,5 +283,28 @@ public sealed class MockStore
             F("run", "ws", "side", "track", 4, "Interval op de baan.", "Beat drop"));
 
         Storyboards = [merk, cutdown, after, demo, teaser, tri, day, wijk, porto, lisMain, shorts, bag, lap, race, trireel];
+
+        // Notities en concepten (alleen in de seed; bestaande bewaarde data krijgt ze niet, zie NOTES.md).
+        merk.ConceptShared = true;
+        merk.Concept =
+            "<h2>Geduld als smaak</h2>" +
+            "<p>Zestig seconden over vakmanschap dat zich niet laat haasten. We volgen de brouwmeester door één dag: van de koude koperen ketel in de ochtend tot het eerste glas in het proeflokaal.</p>" +
+            "<h3>Toon</h3>" +
+            "<ul><li>Warm en rustig, veel natuurlijk licht</li><li>Close-ups van handen en materiaal: koper, gerst, hop</li><li>Pas muziek vanaf het eerste glas, daarvoor alleen de geluiden van de brouwerij</li></ul>" +
+            "<blockquote>Sinds 1897 brouwen we met geduld.</blockquote>" +
+            "<h3>Opbouw</h3>" +
+            "<ol><li><strong>Ochtend.</strong> De polder en de lege brouwerij komen tot leven.</li><li><strong>Het werk.</strong> Ketel, gerst, proeven: niets gaat snel.</li><li><strong>Avond.</strong> Het proeflokaal loopt vol, er wordt geproost.</li></ol>";
+        Projects.First(p => p.Id == "p-merk").Notes =
+            "<h2>Merkfilm 2027</h2>" +
+            "<p>Doel: het verhaal van De Gouden Gans vertellen voor de nieuwe website en social. Eén hoofdfilm van 60 seconden, plus korte versies voor Instagram.</p>" +
+            "<h3>Afspraken met Marieke</h3>" +
+            "<ul class=\"todo\"><li data-done=\"\">Moodboard sturen</li><li data-done=\"\">Draaidagen vastleggen: 3 en 4 februari</li><li>Toestemming voor opnames in het proeflokaal (vrijdagavond)</li><li>Muziekrechten regelen</li></ul>" +
+            "<h3>Ideeën</h3>" +
+            "<ul><li>Timelapse van de ketel, van koud naar kokend</li><li>Oude etiketten uit het archief als overgang tussen de delen</li><li>Laatste shot: het logo op een glas, niet als losse titel</li></ul>";
+        Projects.First(p => p.Id == "p-marathon").Notes =
+            "<h2>Twaalf weken naar de start</h2>" +
+            "<p>Vlogserie over de laatste twaalf weken richting Rotterdam. De race zelf is de finale.</p>" +
+            "<ul class=\"todo\"><li data-done=\"\">Route verkennen langs de Erasmusbrug</li><li>Dronevergunning aanvragen voor de Maas</li><li>Borstmount voor de GoPro testen op de lange duurloop</li></ul>" +
+            "<blockquote>Hier begint de marathon pas.</blockquote>";
     }
 }

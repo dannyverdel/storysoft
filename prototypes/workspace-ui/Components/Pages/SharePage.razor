@@ -6,6 +6,7 @@
 *@
 @implements IDisposable
 @inject MockStore Store
+@inject IJSRuntime JS
 
 <PageTitle>@(sb?.Title ?? "storysoft")</PageTitle>
 
@@ -53,6 +54,10 @@ else
                         @T("client.watch")<span class="ci"><Icon Name="play" Size="14" /></span>
                     </button>
                     <a class="ghostlight" href="@($"s/{Code}{(Preview ? "?preview=1" : "")}#shots")">@T("client.browse")<Icon Name="down" Size="15" /></a>
+                    @if (ShowConcept)
+                    {
+                        <a class="ghostlight" href="@($"s/{Code}{(Preview ? "?preview=1" : "")}#concept")">@T("client.readConcept")<Icon Name="doc" Size="15" /></a>
+                    }
                 </div>
             </div>
             @if (sb.Frames.Count > 0)
@@ -69,6 +74,16 @@ else
                 </div>
             }
         </section>
+
+        @if (ShowConcept)
+        {
+            <section class="clientpage cvconcept" id="concept">
+                <div class="card">
+                    <span class="eyebrow">@T("client.concept")</span>
+                    <article class="prose" @ref="conceptEl"></article>
+                </div>
+            </section>
+        }
 
         <main class="clientpage" id="shots">
             @if (sh.Decision != ShareDecision.Pending)
@@ -196,11 +211,22 @@ else
 
     protected override void OnParametersSet() => sb = Store.ByShareCode(Code);
 
+    private bool ShowConcept => sb is { ConceptShared: true } && sb.Concept != "";
+    private ElementReference conceptEl;
+    private string? conceptShown;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Pas tellen als de pagina echt in een browser draait (niet bij het voorrenderen) en het geen voorbeeld is.
         if (firstRender && !Preview && sb is not null) ShareActions.MarkViewed(Store, sb);
         if (focusAsk && askBox is not null) { focusAsk = false; await askBox.FocusAsync(); }
+        // Het concept is opgemaakte tekst: storysoft-notes.js filtert het en zet het in de pagina.
+        var concept = ShowConcept ? sb!.Concept : null;
+        if (concept != conceptShown)
+        {
+            conceptShown = concept;
+            if (concept is not null) await JS.InvokeVoidAsync("storysoft.notes.render", conceptEl, concept);
+        }
     }
 
     private void StartAsking()

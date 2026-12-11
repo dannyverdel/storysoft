@@ -6,7 +6,11 @@
             <h2><a href="@S.HrefFor(Project)">@Project.Name</a></h2>
             <span class="muted">@Ws.Date(Project.Date)</span>
             @if (Project.Platform is not null) { <span class="plat @HomePage.PlatformClass(Project.Platform)">@Project.Platform</span> }
-            <PhaseBar Project="Project" Editable="true" />
+            <PhasePicker Project="Project" />
+            @if (Project.Notes != "")
+            {
+                <a class="noteslink" href="@(S.HrefFor(Project) + "&tab=notes")" title="@S.T("tab.notes")"><Icon Name="doc" Size="14" />@S.T("tab.notes")</a>
+            }
             <span class="spacer"></span>
             <button class="ghost" @onclick="() => newSb = true"><Icon Name="plus" Size="15" />@S.T("a.newStoryboard")</button>
         </div>

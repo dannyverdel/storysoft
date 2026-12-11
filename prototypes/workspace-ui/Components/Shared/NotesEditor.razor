@@ -1,0 +1,75 @@
+@*
+  PROTOTYPE — teksteditor voor ideeën en concepten (project-notities, storyboard-concept).
+  Het typen gebeurt helemaal in de browser (storysoft.js, notes.*): Blazor tekent dit component één keer en raakt de tekst
+  daarna niet meer aan. Pas na een korte pauze (of als je het veld verlaat) komt de opgeschoonde HTML terug via OnChange.
+  Zo hapert typen niet, ook niet in een lang document. Opmaak: koppen, vet, cursief, lijstjes, takenlijst, citaat;
+  ook met sneltoetsen zoals in Notion (# , - , 1. , [] , > en dan een spatie).
+*@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="notes @Class" @ref="root">
+    <div class="ntools" role="toolbar" aria-label="@S.T("notes.tools")">
+        <button type="button" data-cmd="h2" title="@S.T("notes.h2")"><Icon Name="h1" Size="17" /></button>
+        <button type="button" data-cmd="h3" title="@S.T("notes.h3")"><Icon Name="h2" Size="17" /></button>
+        <span class="nsep"></span>
+        <button type="button" data-cmd="bold" title="@S.T("notes.bold")"><Icon Name="bold" Size="16" Stroke="2" /></button>
+        <button type="button" data-cmd="italic" title="@S.T("notes.italic")"><Icon Name="italic" Size="16" Stroke="2" /></button>
+        <span class="nsep"></span>
+        <button type="button" data-cmd="ul" title="@S.T("notes.ul")"><Icon Name="ul" Size="17" /></button>
+        <button type="button" data-cmd="ol" title="@S.T("notes.ol")"><Icon Name="ol" Size="17" /></button>
+        <button type="button" data-cmd="todo" title="@S.T("notes.todo")"><Icon Name="todo" Size="17" /></button>
+        <button type="button" data-cmd="quote" title="@S.T("notes.quote")"><Icon Name="quote" Size="17" /></button>
+        <span class="nsaved" aria-live="polite"><span class="w">@S.T("notes.saving")</span><span class="s"><Icon Name="check" Size="13" Stroke="2.2" />@S.T("notes.saved")</span></span>
+    </div>
+    <div class="ndoc prose" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true"
+         aria-label="@Placeholder" data-placeholder="@Placeholder"></div>
+</div>
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    /// <summary>Welk document (bijv. project- of storyboard-id). Wisselt dit, dan wordt de inhoud vervangen.</summary>
+    [Parameter, EditorRequired] public string Key { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> OnChange { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private ElementReference root;
+    private DotNetObjectReference<NotesEditor>? self;
+    private string? shownKey, shownValue;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            self = DotNetObjectReference.Create(this);
+            (shownKey, shownValue) = (Key, Value);
+            await JS.InvokeVoidAsync("storysoft.notes.init", root, self, Value);
+            return;
+        }
+        if (Key == shownKey && Value == shownValue) return;
+        var other = Key != shownKey;
+        (shownKey, shownValue) = (Key, Value);
+        // Ander document: altijd vervangen. Zelfde document (bijv. gewijzigd in een ander tabblad): alleen als je er niet in typt.
+        await JS.InvokeVoidAsync("storysoft.notes.set", root, Value, other);
+    }
+
+    [JSInvokable]
+    public Task Changed(string html)
+    {
+        if (disposed) return Task.CompletedTask;
+        shownValue = html;
+        return OnChange.InvokeAsync(html);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("storysoft.notes.dispose", root); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        disposed = true;
+        self?.Dispose();
+    }
+}

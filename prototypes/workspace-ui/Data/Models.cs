@@ -44,6 +44,8 @@ public sealed class Project
     public DateOnly? Date { get; set; }
     public string? Platform { get; set; }
     public ProjectPhase Phase { get; set; }
+    /// <summary>Ideeën, research en afspraken (opgemaakte tekst, opgeschoond HTML). Alleen voor het team.</summary>
+    public string Notes { get; set; } = "";
 }
 
 public sealed class Media
@@ -125,6 +127,10 @@ public sealed class Storyboard
     public List<Comment> Comments { get; init; } = [];
     public DateTime UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
+    /// <summary>Het concept achter de film: idee, toon, verhaallijn (opgemaakte tekst, opgeschoond HTML).</summary>
+    public string Concept { get; set; } = "";
+    /// <summary>Concept ook tonen op de deellink.</summary>
+    public bool ConceptShared { get; set; }
 
     public int TotalSeconds => Frames.Sum(f => f.Seconds);
     public string Duration => $"{TotalSeconds / 60}:{TotalSeconds % 60:00}";

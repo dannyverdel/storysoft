@@ -1,17 +1,8 @@
-@* PROTOTYPE — projectfase als vijf streepjes. Met Editable kun je een fase aanklikken. *@
-<span class="stages @(Editable ? "edit" : "")">
-    @foreach (var ph in Enum.GetValues<ProjectPhase>())
+@* PROTOTYPE — projectfase als vijf streepjes, alleen ter info (bijv. op de startpagina). Wijzigen: PhasePicker of PhaseSteps. *@
+<span class="stages">
+    @foreach (var ph in PhasePicker.Phases)
     {
-        var done = ph <= Project.Phase;
-        if (Editable)
-        {
-            <button class="@(done ? "done" : "") @(ph == Project.Phase ? "cur" : "")" title="@S.Ws.Phase(ph)"
-                    @onclick="() => S.Ws.SetPhase(Project, ph)" @onclick:preventDefault="true" @onclick:stopPropagation="true"></button>
-        }
-        else
-        {
-            <i class="@(done ? "done" : "")"></i>
-        }
+        <i class="@(ph <= Project.Phase ? "done" : "")"></i>
     }
     <em>@S.Ws.Phase(Project.Phase)</em>
 </span>
@@ -19,5 +10,4 @@
 @code {
     [CascadingParameter] public StudioContext S { get; set; } = default!;
     [Parameter, EditorRequired] public Project Project { get; set; } = default!;
-    [Parameter] public bool Editable { get; set; }
 }

@@ -1,4 +1,4 @@
-@* PROTOTYPE — één project: klantwerk of eigen content. *@
+@* PROTOTYPE — één project: klantwerk of eigen content. Fase als stappen, daaronder storyboards en notities als tabbladen. *@
 <main class="page">
     <header class="phead">
         @if (customer is not null)
@@ -12,14 +12,30 @@
         <div class="rv" style="--i:1">
             <span class="eyebrow">@(customer?.Name ?? S.T("home.ownShort"))</span>
             <h1>@Project.Name</h1>
-            <p><span class="mono">@Ws.Date(Project.Date)</span><PhaseBar Project="Project" Editable="true" /></p>
+            <p><span class="mono">@Ws.Date(Project.Date)</span></p>
         </div>
         <div class="acts rv" style="--i:2">
             <button class="cta" @onclick="() => newSb = true">@S.T("a.newStoryboard")<span class="ci"><Icon Name="plus" Size="16" /></span></button>
         </div>
     </header>
 
-    <div class="rv" style="--i:3"><ProjectBlock Project="Project" Standalone="true" /></div>
+    <div class="rv" style="--i:3"><PhaseSteps Project="Project" /></div>
+
+    <nav class="tabs rv" style="--i:4" role="tablist">
+        <button type="button" role="tab" aria-selected="@(!notesTab ? "true" : "false")" class="@(!notesTab ? "on" : "")" @onclick="() => notesTab = false">
+            <Icon Name="film" Size="16" />@S.T("tab.storyboards")<span class="cnt">@Ws.StoryboardsOf(Project).Count</span>
+        </button>
+        <button type="button" role="tab" aria-selected="@(notesTab ? "true" : "false")" class="@(notesTab ? "on" : "")" @onclick="() => notesTab = true">
+            <Icon Name="doc" Size="16" />@S.T("tab.notes")
+            @if (Project.Notes == "") { <span class="cnt">@S.T("tab.empty")</span> } else { <i class="dot" aria-hidden="true"></i> }
+        </button>
+    </nav>
+
+    <div class="rv" style="--i:5" hidden="@notesTab"><ProjectBlock Project="Project" Standalone="true" /></div>
+    <section class="notespane" hidden="@(!notesTab)">
+        <p class="panehint"><Icon Name="users" Size="15" />@S.T("notes.projectHint")</p>
+        <NotesEditor Key="@Project.Id" Value="@Project.Notes" OnChange="SaveNotes" Placeholder="@S.T("notes.projectPh")" />
+    </section>
 </main>
 
 <StoryboardDialog @bind-Open="newSb" Project="Project" />
@@ -30,5 +46,18 @@
 
     private Workspace Ws => S.Ws;
     private Customer? customer => Ws.CustomerOf(Project);
-    private bool newSb;
+    /// <summary>"notes" opent meteen de notities (?tab=notes, de link "Ideeën en notities" op de klantpagina).</summary>
+    [Parameter] public string? Tab { get; set; }
+
+    private bool newSb, notesTab;
+    private string? shownTab = "";
+
+    protected override void OnParametersSet()
+    {
+        if (shownTab == Tab) return;
+        shownTab = Tab;
+        notesTab = Tab == "notes";
+    }
+
+    private void SaveNotes(string html) => Ws.SetNotes(Project, html);
 }

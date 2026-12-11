@@ -38,6 +38,30 @@
             <div class="toast" @onclick="() => message = null">@message <Icon Name="close" Size="16" /></div>
         }
 
+        <nav class="tabs rv" style="--i:2" role="tablist">
+            <button type="button" role="tab" aria-selected="@(!concept ? "true" : "false")" class="@(!concept ? "on" : "")" @onclick="() => concept = false">
+                <Icon Name="film" Size="16" />@S.T("tab.shots")<span class="cnt">@Storyboard.Frames.Count</span>
+            </button>
+            <button type="button" role="tab" aria-selected="@(concept ? "true" : "false")" class="@(concept ? "on" : "")" @onclick="() => concept = true">
+                <Icon Name="doc" Size="16" />@S.T("tab.concept")
+                @if (Storyboard.Concept == "") { <span class="cnt">@S.T("tab.empty")</span> }
+                else if (Storyboard.ConceptShared) { <span class="tag vis">@S.T("concept.visible")</span> }
+                else { <i class="dot" aria-hidden="true"></i> }
+            </button>
+        </nav>
+
+        <section class="notespane" hidden="@(!concept)">
+            <div class="panehint">
+                <label class="check">
+                    <input type="checkbox" checked="@Storyboard.ConceptShared" @onchange="e => Ws.ShareConcept(Storyboard, e.Value is true)" />
+                    @(Storyboard.Share is { } sh ? S.T("concept.share", sh.RecipientName.Split(' ')[0]) : S.T("concept.shareNoLink"))
+                </label>
+                @if (!Storyboard.ConceptShared) { <small>@S.T("concept.internal")</small> }
+            </div>
+            <NotesEditor Key="@Storyboard.Id" Value="@Storyboard.Concept" OnChange="SaveConcept" Placeholder="@S.T("notes.conceptPh")" />
+        </section>
+
+        <div hidden="@concept">
         @if (Storyboard.Frames.Count > 0)
         {
             var total = Math.Max(1, Storyboard.TotalSeconds);
@@ -82,6 +106,7 @@
                     <b><Icon Name="plus" Size="20" /></b><span>@S.T("a.addShot")</span><small>@S.T("sb.dropHere")</small>
                 </button>
             </div>
+        </div>
         </div>
     </div>
 
@@ -153,7 +178,7 @@
     private readonly HashSet<string> busy = [];
     private readonly Dictionary<string, string> errors = [];
     private string? message;
-    private bool toRecipient, hideResolved, playing, settled;
+    private bool toRecipient, hideResolved, playing, settled, concept;
     private int playFrom;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -193,6 +218,13 @@
     {
         if (c.FrameId is null) return;
         selected = c.FrameId;
+        if (concept)
+        {
+            // Eerst terug naar de shots, anders valt er niets te scrollen.
+            concept = false;
+            StateHasChanged();
+            await Task.Yield();
+        }
         await JS.InvokeVoidAsync("storysoft.scrollToFrame", c.FrameId);
     }
 
@@ -251,6 +283,7 @@
         f.Media = new Media { Kind = kind, Src = src, IsVideo = isVideo };
         errors.Remove(f.Id);
         message = null;
+        concept = false; // laat zien waar de nieuwe foto terechtkwam
         Ws.Touch(Storyboard);
     });
 
@@ -274,6 +307,8 @@
         message = msg == "type" ? S.T("media.wrongType") : S.T("media.failed", msg);
         StateHasChanged();
     });
+
+    private void SaveConcept(string html) => Ws.SetConcept(Storyboard, html);
 
     private void PostComment(string text) => Ws.AddComment(Storyboard, selected, text, toRecipient);
 

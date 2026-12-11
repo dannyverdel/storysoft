@@ -233,6 +233,7 @@ window.storysoft = (() => {
             if (url) await bridge.invokeMethodAsync('MediaAdded', t.frameId, url.trim(), isVideoUrl(url), 'link');
         };
         const onPaste = async e => {
+            if (e.target.closest?.('.ndoc')) return; // plakken in een notitie hoort bij de notitie
             const files = [...(e.clipboardData?.files || [])];
             const selected = sheet.querySelector('[data-frame][data-selected]')?.dataset.frame ?? null;
             if (files.length) {

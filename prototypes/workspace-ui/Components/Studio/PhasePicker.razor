@@ -1,0 +1,51 @@
+@* PROTOTYPE — projectfase kiezen. Een knop met de huidige fase (en een pijltje, zodat je ziet dat je erop kunt klikken)
+   opent een lijstje met alle fasen, elk met een korte uitleg. Vervangt de vijf klikbare streepjes, die niemand als knop herkende. *@
+<div class="phasepick @(open ? "open" : "")" @onkeydown="Key">
+    <button type="button" class="phasebtn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" title="@S.T("phase.change")"
+            @onclick="() => open = !open" @onclick:preventDefault="true" @onclick:stopPropagation="true">
+        <span class="pmini" aria-hidden="true">
+            @foreach (var ph in Phases) { <i class="@(ph < Project.Phase ? "done" : ph == Project.Phase ? "cur" : "")"></i> }
+        </span>
+        <span>@S.Ws.Phase(Project.Phase)</span>
+        <span class="caret"><Icon Name="down" Size="14" /></span>
+    </button>
+    @if (open)
+    {
+        <div class="scrim" @onclick="() => open = false" @onclick:stopPropagation="true"></div>
+        <div class="phasemenu" role="menu" aria-label="@S.T("phase.title")">
+            <small>@S.T("phase.title")</small>
+            @foreach (var ph in Phases)
+            {
+                var state = ph < Project.Phase ? "done" : ph == Project.Phase ? "cur" : "";
+                <button type="button" role="menuitemradio" aria-checked="@(ph == Project.Phase ? "true" : "false")" class="@state"
+                        @onclick="() => Pick(ph)" @onclick:preventDefault="true" @onclick:stopPropagation="true">
+                    <span class="pnode">
+                        @if (ph < Project.Phase) { <Icon Name="check" Size="13" Stroke="2.4" /> }
+                        else { @((int)ph + 1) }
+                    </span>
+                    <span class="ptext"><b>@S.Ws.Phase(ph)</b><small>@S.T($"phase.{ph}.hint")</small></span>
+                    @if (ph == Project.Phase) { <em>@S.T("phase.now")</em> }
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Project Project { get; set; } = default!;
+
+    public static readonly ProjectPhase[] Phases = Enum.GetValues<ProjectPhase>();
+    private bool open;
+
+    private void Pick(ProjectPhase ph)
+    {
+        open = false;
+        S.Ws.SetPhase(Project, ph);
+    }
+
+    private void Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") open = false;
+    }
+}

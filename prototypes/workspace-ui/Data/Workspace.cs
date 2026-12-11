@@ -195,8 +195,29 @@ public sealed class Workspace(MockStore store, User user, Organization org)
 
     public void SetPhase(Project p, ProjectPhase phase)
     {
+        if (p.Phase == phase) return;
         p.Phase = phase;
         store.Notify();
+    }
+
+    public void SetNotes(Project p, string html)
+    {
+        if (p.Notes == html) return;
+        p.Notes = html;
+        store.Notify();
+    }
+
+    public void SetConcept(Storyboard sb, string html)
+    {
+        if (sb.Concept == html) return;
+        sb.Concept = html;
+        Touch(sb);
+    }
+
+    public void ShareConcept(Storyboard sb, bool on)
+    {
+        sb.ConceptShared = on;
+        Touch(sb);
     }
 
     public void Share(Storyboard sb, string name, string email, string lang)

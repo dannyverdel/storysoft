@@ -1,0 +1,33 @@
+@* PROTOTYPE — projectfase op de projectpagina: alle fasen als stappen met naam en uitleg, klik om te kiezen,
+   plus een knop naar de volgende fase. *@
+<nav class="steps" aria-label="@S.T("phase.title")">
+    <ol>
+        @foreach (var ph in PhasePicker.Phases)
+        {
+            var state = ph < Project.Phase ? "done" : ph == Project.Phase ? "cur" : "";
+            <li class="@state">
+                <button type="button" aria-current="@(ph == Project.Phase ? "step" : null)" title="@S.T($"phase.{ph}.hint")" @onclick="() => S.Ws.SetPhase(Project, ph)">
+                    <span class="snode">
+                        @if (ph < Project.Phase) { <Icon Name="check" Size="14" Stroke="2.4" /> }
+                        else { @((int)ph + 1) }
+                    </span>
+                    <span class="stext"><b>@S.Ws.Phase(ph)</b><small>@S.T($"phase.{ph}.hint")</small></span>
+                </button>
+            </li>
+        }
+    </ol>
+    @if (Project.Phase < ProjectPhase.Done)
+    {
+        var next = Project.Phase + 1;
+        <button type="button" class="outline next" @onclick="() => S.Ws.SetPhase(Project, next)">@S.T("phase.next", S.Ws.Lang == "de" ? S.Ws.Phase(next) : S.Ws.Phase(next).ToLower(S.Ws.Culture))<Icon Name="right" Size="15" /></button>
+    }
+    else
+    {
+        <span class="wrapped"><Icon Name="check" Size="15" Stroke="2.2" />@S.T("phase.finished")</span>
+    }
+</nav>
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Project Project { get; set; } = default!;
+}

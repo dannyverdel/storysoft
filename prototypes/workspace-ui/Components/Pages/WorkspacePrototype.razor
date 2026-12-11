@@ -21,7 +21,7 @@
                 <CustomerPage @key="customer.Id" Customer="customer" />
                 break;
             case "project" when project is not null:
-                <ProjectPage @key="project.Id" Project="project" />
+                <ProjectPage @key="project.Id" Project="project" Tab="@Tab" />
                 break;
             case "storyboard" when storyboard is not null:
                 <StoryboardPage @key="storyboard.Id" Storyboard="storyboard" />
@@ -43,6 +43,9 @@
     [SupplyParameterFromQuery(Name = "org")] public string? OrgId { get; set; }
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     [SupplyParameterFromQuery(Name = "id")] public string? Id { get; set; }
+    /// <summary>Welk tabblad opent (nu alleen "notes" op de projectpagina). Hier, niet in ProjectPage:
+    /// [SupplyParameterFromQuery] in een niet-routeerbaar component gaf een fout bij het wisselen van pagina.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
 
     private StudioContext S = default!;
     private (string View, string? Id) S2;

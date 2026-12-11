@@ -25,7 +25,7 @@ Alle data is nepdata (`Data/MockStore.cs`) en blijft in je eigen browser: in Ind
 
 - **Eén accounttype, meerdere organisaties.** Organisatiewisselaar linksboven, teampagina met leden en uitnodigingen. Iedereen heeft dezelfde rechten.
 - **Klanten zijn optioneel.** De startpagina toont *Wacht op jou*, *Klanten* en *Eigen projecten*. Daans eigen organisatie heeft geen klanten; daar staan de eigen projecten bovenaan.
-- **Klantpagina, uitgewerkt:** klant toevoegen en bewerken (inclusief standaardtaal voor deellinks), cijfers, projecten met een klikbare fasebalk (idee → voorbereiding → opname → montage → klaar), nieuw project, nieuw storyboard (16:9 of 9:16), een overzicht van wat gedeeld is (bekeken? goedgekeurd?) en de laatste reacties van de klant.
+- **Klantpagina, uitgewerkt:** klant toevoegen en bewerken (inclusief standaardtaal voor deellinks), cijfers, projecten met een faseknop (idee → voorbereiding → opname → montage → klaar, zie *Projectfase*), nieuw project, nieuw storyboard (16:9 of 9:16), een overzicht van wat gedeeld is (bekeken? goedgekeurd?) en de laatste reacties van de klant.
 - **Echte deellink** `/s/{code}`, zonder account. De taal kies je bij het delen en kun je daarna nog aanpassen. De klant kan per shot of algemeen reageren, goedkeuren of wijzigingen vragen (met toelichting). "Bekeken" wordt bijgehouden. Met *Voorbeeld* zie je de pagina zonder dat het als bekeken telt. Opmerkingen van het team zijn intern, tenzij je *Ook zichtbaar voor …* aanvinkt. Na gevraagde wijzigingen stuur je met *Opnieuw ter beoordeling* dezelfde link opnieuw. Alles werkt live door naar de studio.
 - **Feedback als opgepakt markeren.** Bij elke opmerking van de klant staat *✓ Markeer als opgepakt*, in de opmerkingen van het storyboard en bij *Open feedback* op de klantpagina. Na het markeren:
   - Het opmerkingsicoon op het shot wordt een groen vinkje en de opmerking telt niet meer mee in *Wacht op jou*.
@@ -41,6 +41,17 @@ Alle data is nepdata (`Data/MockStore.cs`) en blijft in je eigen browser: in Ind
   - Slepen en zoomen gebeuren in JavaScript (`storysoft.js`, `initSheet`) en worden pas bij loslaten aan Blazor doorgegeven (`SheetBridge.Reframe`). Zo hapert het slepen niet.
 - **Waarschuwing bij te weinig pixels.** Onder het beeld verschijnt bijvoorbeeld "320 × 240 px · lage resolutie …" als er minder dan Full HD-breedte (staand: 720) overblijft. Komt het tekort alleen door inzoomen, dan staat er "1600 × 1200 px → 1000 px · zo ver ingezoomd …".
 - **AI-schets** per shot: de prompt wordt opgebouwd uit dezelfde shotkeuzes plus de beschrijving. Staat in deze versie uit (zie [AI-schets](#ai-schets-staat-uit)).
+- **Projectfase** (11 december 2026). De vijf klikbare streepjes herkende niemand als knop. Nu:
+  - Op de klantpagina staat per project een knop met de fase, een mini-voortgangsbalk en een pijltje. Die opent een lijst met alle fasen, elk met een korte uitleg (bijv. *Voorbereiding: storyboard, locaties en planning*). Esc of ernaast klikken sluit hem. (`PhasePicker.razor`)
+  - Op de projectpagina staat de fase als stappenbalk met namen, uitleg bij de huidige fase en een knop *Naar opname →* voor de volgende stap. Elke stap is aanklikbaar. (`PhaseSteps.razor`)
+  - Op de startpagina blijven de streepjes, alleen ter info. (`PhaseBar.razor`)
+- **Ideeën en notities bij een project** (11 december 2026). De projectpagina heeft tabbladen *Storyboards* en *Ideeën en notities*. Daarin staat een teksteditor voor ideeën, research en afspraken. Alleen voor het team. Heeft een project notities, dan staat op de klantpagina een link *Ideeën en notities* bij het project (opent `?tab=notes`).
+- **Concept bij een storyboard** (11 december 2026). Het storyboard heeft tabbladen *Shots* en *Concept*. In het concept schrijf je idee, toon en verhaallijn. Met *Tonen aan Marieke op de deellink* staat het concept ook boven de shots op de deellink, met een knop *Lees het concept* in de kop. Standaard staat dat uit.
+- **De teksteditor** (`Components/Shared/NotesEditor.razor` + `wwwroot/storysoft-notes.js`):
+  - Opmaak: kop, tussenkop, vet, cursief, opsomming, genummerde lijst, takenlijst (vakjes om af te vinken) en citaat. Via de werkbalk, of zoals in Notion met een teken en een spatie aan het begin van een regel: `#`, `##`, `-`, `1.`, `[]`, `>`.
+  - Enter na een kop of citaat gaat verder met gewone tekst. Twee keer Enter in een lijst stopt de lijst. Backspace aan het begin van een kop maakt er weer gewone tekst van. Tab springt in. Ctrl+Enter vinkt een taak af.
+  - Bewaart zichzelf: na 0,6 seconde stilte of als je het veld verlaat ("Bewaren…" → "Bewaard"). Wijzigingen verschijnen live in andere tabbladen, behalve in het tabblad waar je op dat moment typt.
+  - Plakken neemt alleen de tekst over, geen opmaak of plaatjes.
 
 ### Vormgeving "lichtbak" (11 december 2026)
 
@@ -78,6 +89,14 @@ De oorzaken en de regels die daaruit volgen:
 - **Kaarten die niet veranderen, slaan het opnieuw tekenen over.** `FrameThumb` en `FrameCard` maken van wat ze tonen een korte tekst ("handtekening") en tekenen alleen opnieuw als die anders is (`ShouldRender`). Toon je iets nieuws op een kaart, zet het dan in die handtekening, anders blijft de kaart oud.
 - **Schetsen worden onthouden** (`Sketch.Svg`): dezelfde shotkeuzes geven meteen dezelfde SVG.
 - **Bewaren kostte tot 200 ms** kort na elke klik, door JSON via reflectie in WebAssembly. Nu met source generation (`Data/StoreJson.cs`). Nieuwe modelklassen hoeven daar niet bij: alles onder `StoreSnapshot` gaat vanzelf mee.
+
+### Hoe de teksteditor gebouwd is (en wat je in het echte product anders doet)
+
+- Typen gebeurt helemaal in de browser. Blazor tekent de editor één keer en raakt de tekst daarna niet meer aan. Pas na een pauze gaat de opgeschoonde HTML naar Blazor (`NotesEditor.Changed`). Typen kost zo minder dan 1 ms per teken, ook in een lang document.
+- Bewust zonder bibliotheek: `contenteditable` met `document.execCommand`. Dat heet "verouderd", maar werkt in alle browsers en geeft ongedaan maken (Ctrl+Z) gratis. Op een paar plekken doet Chrome iets vreemds (een lijst bínnen een lege alinea, Enter dat in een citaat blijft hangen); die gevallen regelt het script zelf. Na zo'n stap werkt Ctrl+Z niet altijd netjes. Voor het echte product: een editor als Tiptap of Lexical.
+- **Opschonen.** Alles wat in de editor komt en eruit gaat, gaat door een filter met een vaste lijst toegestane opmaak (`clean` in `storysoft-notes.js`). Scripts, plaatjes, stijlen, iframes en `javascript:`-links gaan eruit. De deellink zet het concept ook via dat filter in de pagina, nooit als ruwe HTML. In het echte product moet dit opschonen óók op de server gebeuren, want de deellink toont tekst aan iemand anders.
+- **Voorbeeldteksten** staan alleen in de seed (project *Merkfilm 2027*, storyboard *Hoofdfilm 60s*, project *Marathon Rotterdam 2027*). `DataVersion` is niet verhoogd, zodat bestaande demo's hun data houden. Wie de voorbeelden wil zien: *Data resetten* in de prototypebalk.
+- `[SupplyParameterFromQuery]` alleen in de routeerbare pagina (`WorkspacePrototype.razor`) gebruiken. In `ProjectPage` gaf het een fout bij het wisselen van pagina (*InvalidOperation_EnumFailedVersion*).
 
 ### Waarom beelden in de animatic wazig werden
 
@@ -122,6 +141,7 @@ Zonder server is er geen veilige plek voor een API-sleutel: alles wat in de brow
 - **De deellink blijft hetzelfde na wijzigingen.** De klant beoordeelt altijd de laatste versie; er is (nog) geen versiegeschiedenis.
 - **Media vervangt de schets, maar de shotkeuzes blijven bewaard.** Haal je de media weg, dan is de schets er weer.
 - **Varianten A en B zijn verwijderd.**
+- **Notities en concept (11 december 2026):** notities horen bij het project en zijn altijd intern (research, afspraken, taken). Het concept hoort bij het storyboard en mag de klant zien, maar alleen als je dat aanzet. Eén tekst per project en per storyboard, zonder losse pagina's of mappen.
 
 ## Uitkomst
 
@@ -132,10 +152,11 @@ Nog te toetsen met dit prototype:
 - Werkt bewerken op het vel goed genoeg, of is een apart detailpaneel beter bij veel shots?
 - Zijn de snelkeuzes en de schetsen bruikbaar voor jouw sporten? Welke onderwerpen of standpunten missen er?
 - Moet de klant oude versies kunnen terugzien?
+- Is één notitie per project genoeg, of wil je losse pagina's (bijv. research, draaiboek, interviewvragen)? Moet de klant ook kunnen reageren op het concept?
 
 ## Bewust niet gebouwd
 
-Echte login en uitnodigings-e-mails, gedeelde opslag (alles blijft in je eigen browser), versiegeschiedenis, geluid onder de animatic, tekenen in de app, export naar PDF, en mobiele lay-out (die is alleen globaal gestapeld).
+Echte login en uitnodigings-e-mails, gedeelde opslag (alles blijft in je eigen browser), versiegeschiedenis, samen tegelijk in één notitie typen, plaatjes en links in notities, geluid onder de animatic, tekenen in de app, export naar PDF, en mobiele lay-out (die is alleen globaal gestapeld).
 
 ## Opruimen
 
