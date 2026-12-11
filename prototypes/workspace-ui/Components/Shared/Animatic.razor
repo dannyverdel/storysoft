@@ -33,7 +33,7 @@
                 @foreach (var l in layers)
                 {
                     if (l.Index >= Frames.Count) continue;
-                    <div class="layer kb@(l.Index % 4) @(l.Key == gen ? "front" : "")" @key="l.Key" style="--d:@(Frames[l.Index].Seconds + 1)s">
+                    <div class="layer kb@(l.Index % 4) @(Frames[l.Index].Media?.Whole == true ? "whole" : "") @(l.Key == gen ? "front" : "")" @key="l.Key" style="--d:@(Frames[l.Index].Seconds + 1)s">
                         <FrameThumb Frame="Frames[l.Index]" Vertical="Vertical" />
                     </div>
                 }

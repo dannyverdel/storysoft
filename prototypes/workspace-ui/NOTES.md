@@ -34,6 +34,12 @@ Alle data is nepdata (`Data/MockStore.cs`) en blijft in je eigen browser: in Ind
 - **Shots bewerken op het vel.** Klik een shot aan: het klapt open met snelkeuzes (drone volgt fietser, zwemmer onder water, schoen op asfalt, …), onderwerp, kader, standpunt, camera (met een aparte droneroep), tekst, geluid, duur, verplaatsen, dupliceren en verwijderen. Shots versleep je met de muis.
 - **Automatische schets** uit bouwstenen: 8 onderwerpen (hardloper, fietser, zwemmer, persoon, groep, product, eten, locatie) × 7 tot 9 standpunten (o.a. kikvors, vogel, recht van boven, POV, onder water, half onder water, over de schouder) × 5 kaders × 11 camerabewegingen (waarvan 4 drone). Dat zijn 3300 combinaties; bekijk ze allemaal via **Shotbibliotheek** in de prototypebalk (`/prototype/shots`).
 - **Eigen media:** sleep foto's of video's op een shot, of op *Shot toevoegen* (elk bestand wordt een nieuw shot). Je kunt ook plakken (Ctrl+V, ook een afbeeldings-URL), een link toevoegen, of *Foto's toevoegen* gebruiken. Met *Schets* haal je de media weer weg.
+- **Beeld kadreren per shot.** Open een shot met een foto of video en kies:
+  - **Vullen** (standaard): het beeld vult het kader. Sleep erin om het te verplaatsen; zoom met het schuifje (1–4×), Ctrl+scrollen of knijpen op een touchpad. *Terugzetten* centreert weer.
+  - **Hele beeld**: alles blijft zichtbaar, met donkere balken waar de verhouding niet past. Je zoom- en sleepstand blijft bewaard voor als je terugwisselt.
+  - De kadrering geldt overal: vel, tijdlijn, lichtbak, deellink en animatic. In de animatic beweegt een *Hele beeld*-shot alleen van iets kleiner naar 100%, zodat er nooit iets van wegvalt.
+  - Slepen en zoomen gebeuren in JavaScript (`storysoft.js`, `initSheet`) en worden pas bij loslaten aan Blazor doorgegeven (`SheetBridge.Reframe`). Zo hapert het slepen niet.
+- **Waarschuwing bij te weinig pixels.** Onder het beeld verschijnt bijvoorbeeld "320 × 240 px · lage resolutie …" als er minder dan Full HD-breedte (staand: 720) overblijft. Komt het tekort alleen door inzoomen, dan staat er "1600 × 1200 px → 1000 px · zo ver ingezoomd …".
 - **AI-schets** per shot: de prompt wordt opgebouwd uit dezelfde shotkeuzes plus de beschrijving. Staat in deze versie uit (zie [AI-schets](#ai-schets-staat-uit)).
 
 ### Vormgeving "lichtbak" (11 december 2026)
@@ -56,6 +62,29 @@ Alle data is nepdata (`Data/MockStore.cs`) en blijft in je eigen browser: in Ind
   - Animatic: beide lagen komen uit één `@foreach` met een `@key` per shot. Zo blijft de uitgaande laag hetzelfde element en loopt zijn camerabeweging door. Twee losse `<div>`'s met dezelfde `@key` herkent Blazor niet als hetzelfde element. Pauze stopt alleen de camerabeweging, niet het invloeien.
   - De lettertypen worden in `wwwroot/index.html` meteen opgehaald, zodat koppen niet halverwege de animatie van lettertype wisselen. `scrollbar-gutter: stable` voorkomt dat de pagina verspringt als de animatic opent.
 
+### Soepel typen en klikken (tweede ronde, 11 december 2026)
+
+Gemeten op het storyboard *Hoofdfilm 60s* (8 shots), Release-build in de browser:
+
+| Actie | Voor | Na |
+|---|---|---|
+| Typen in een reactieveld, per toets | 35 ms (pieken 80 ms) | 2 ms |
+| Klik +1 seconde, daarna bewaren | 44 ms, plus 93–208 ms vastloper | 25–38 ms, geen vastloper |
+| Shot openen / kader wijzigen / Klaar | 51 / 31 / 32 ms | 48 / 28 / 18 ms |
+
+De oorzaken en de regels die daaruit volgen:
+
+- **Elke toetsaanslag tekende de hele pagina opnieuw**, inclusief alle shotkaarten en hun SVG-schetsen. Invoervelden voor reacties zijn daarom een eigen component (`Components/Shared/CommentBox.razor`) die de tekst zelf vasthoudt. Alleen dat formulier tekent opnieuw. Nieuwe tekstvelden ook zo bouwen, of het veld in een eigen component zetten.
+- **Kaarten die niet veranderen, slaan het opnieuw tekenen over.** `FrameThumb` en `FrameCard` maken van wat ze tonen een korte tekst ("handtekening") en tekenen alleen opnieuw als die anders is (`ShouldRender`). Toon je iets nieuws op een kaart, zet het dan in die handtekening, anders blijft de kaart oud.
+- **Schetsen worden onthouden** (`Sketch.Svg`): dezelfde shotkeuzes geven meteen dezelfde SVG.
+- **Bewaren kostte tot 200 ms** kort na elke klik, door JSON via reflectie in WebAssembly. Nu met source generation (`Data/StoreJson.cs`). Nieuwe modelklassen hoeven daar niet bij: alles onder `StoreSnapshot` gaat vanzelf mee.
+
+### Waarom beelden in de animatic wazig werden
+
+- De animatic toont een beeld schermvullend, vaak 1300–2600 pixels breed. Een plaatje via een link is vaak een miniatuur (Google Afbeeldingen geeft bijvoorbeeld ~300 px breed), en dat wordt dan 4–8× opgerekt. Getest met een beeld van 1600 × 1200: dat blijft in de animatic scherp, tot op lijnen van één pixel.
+- De camerabeweging vergroot maximaal 1,11×; dat maakt een goed beeld niet merkbaar zachter.
+- Daarom komt er geen technische truc maar een waarschuwing in de editor (zie *Waarschuwing bij te weinig pixels*), met het advies om het originele bestand of de link naar de grote versie te gebruiken.
+
 ## Online demo (GitHub Pages)
 
 Gebouwd op 11 december 2026, om het prototype aan een filmmaker te laten zien zonder dat die iets hoeft te installeren.
@@ -69,7 +98,8 @@ Gebouwd op 11 december 2026, om het prototype aan een filmmaker te laten zien zo
   - Bij gelijktijdig bewerken in twee tabbladen wint de laatste wijziging; er wordt niets samengevoegd.
   - Wijzigt de seed of de vorm van de data? Verhoog dan `DataVersion` in `MockStore.cs`, anders lezen bezoekers hun oude bewaarde data in.
 - **Lokaal precies zo testen als op Pages:** `dotnet publish prototypes/workspace-ui -c Release -o <map>`, zet in `<map>/wwwroot/index.html` de base op `/storysoft/`, kopieer `index.html` naar `404.html` en serveer de map onder `/storysoft/` met een statische server die onbekende paden met `404.html` beantwoordt. Zo is het op 11 december 2026 getest: studio, deellink direct openen, opmerking heen en terug tussen tabbladen, foto slepen, herladen, animatic, Duitse datums, resetten.
-- **Trimmen:** de Release-versie laat ongebruikte code weg. De data wordt met `System.Text.Json` (via reflectie) bewaard; dat werkt in de huidige build. Mocht er na een upgrade data ontbreken na herladen, gebruik dan een `JsonSerializerContext`.
+- **Trimmen:** de Release-versie laat ongebruikte code weg. De data wordt bewaard met een `JsonSerializerContext` (`Data/StoreJson.cs`), dus het trimmen kan geen (de)serialisatiecode meer weghalen. Afgeleide eigenschappen (zonder setter) worden niet opgeslagen.
+- **Nieuwe eigenschappen op een model** (zoals de kadrering op `Media`) hebben een standaardwaarde. Oude bewaarde data leest dan gewoon in, zonder `DataVersion` te verhogen.
 
 ### AI-schets staat uit
 

@@ -47,8 +47,133 @@ window.storysoft = (() => {
         return null;
     }
 
+    // ── Kadrering in de shot-editor: slepen = verplaatsen; schuifje, Ctrl+scrollen of knijpen = zoomen ──
+    // Alles gebeurt live hier (geen ronde via .NET per beweging); bij loslaten gaat de stand via Reframe naar .NET.
+    // Rekensom, gelijk aan FrameThumb.Placement: punt p van het beeld staat op p van het kader en daar wordt
+    // omheen ingezoomd. De linkerrand van het beeld ligt dan op p·(kader − beeld·zoom); slepen met dx verschuift
+    // p dus met −dx / (beeld·zoom − kader). Met p tussen 0 en 100% dekt het beeld altijd het hele kader.
+    const CROP = '.edmedia .thumb > img, .edmedia .thumb > video';
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const round = v => Math.round(v * 100) / 100;
+    const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+    const natural = m => m.tagName === 'VIDEO' ? [m.videoWidth, m.videoHeight] : [m.naturalWidth, m.naturalHeight];
+    const readPlace = m => ({ x: num(m.dataset.x, 50), y: num(m.dataset.y, 50), z: num(m.dataset.z, 1) });
+    const frameOf = el => el.closest('[data-frame]')?.dataset.frame;
+
+    function place(m, p) {
+        m.dataset.x = p.x; m.dataset.y = p.y; m.dataset.z = p.z;
+        m.style.objectPosition = `${p.x}% ${p.y}%`;
+        m.style.transformOrigin = `${p.x}% ${p.y}%`;
+        m.style.transform = `scale(${p.z})`;
+        checkRes(m);
+    }
+
+    // Waarschuwing als het beeld te weinig pixels heeft voor een vol scherm (Full HD-breedte, staand 720).
+    // Een miniatuur (bijv. gekopieerd uit Google Afbeeldingen) ziet er op een kaartje goed uit, maar wordt groot wazig.
+    function checkRes(m) {
+        const warn = m.closest('.edmedia')?.querySelector('.reswarn');
+        const [nw, nh] = natural(m);
+        if (!warn || !nw || !nh) return;
+        const vertical = !!m.closest('.thumb.v');
+        const a = vertical ? 9 / 16 : 16 / 9;
+        const wider = nw / nh > a;
+        const full = m.classList.contains('whole') ? (wider ? nw : nh * a) : (wider ? nh * a : nw);
+        const z = m.classList.contains('whole') ? 1 : num(m.dataset.z, 1);
+        const min = vertical ? 720 : 1280;
+        if (full / z >= min) { delete warn.dataset.res; delete warn.dataset.zoomed; return; }
+        // Is het beeld zelf groot genoeg en komt het tekort alleen door het inzoomen? Dan zeggen we dat.
+        const zoomed = full >= min;
+        warn.dataset.res = zoomed ? `${nw} × ${nh} px → ${Math.round(full / z)} px` : `${nw} × ${nh} px`;
+        if (zoomed) warn.dataset.zoomed = ''; else delete warn.dataset.zoomed;
+    }
+    document.addEventListener('load', e => { if (e.target.matches?.(CROP)) checkRes(e.target); }, true);
+    document.addEventListener('loadedmetadata', e => { if (e.target.matches?.(CROP)) checkRes(e.target); }, true);
+
     function initSheet(sheet, bridge) {
         disposeSheet(sheet);
+
+        const commit = (m, p) => {
+            const id = frameOf(m);
+            if (id) bridge.invokeMethodAsync('Reframe', id, round(p.x), round(p.y), round(p.z));
+        };
+
+        const onPointerDown = e => {
+            const m = e.target.closest?.(CROP);
+            if (!m || m.classList.contains('whole') || e.button !== 0) return;
+            const [nw, nh] = natural(m);
+            if (!nw || !nh) return;
+            e.preventDefault();
+            try { m.setPointerCapture(e.pointerId); } catch { /* blijft werken, alleen zonder vangen buiten het beeld */ }
+            const start = readPlace(m), sx = e.clientX, sy = e.clientY;
+            // offsetWidth = maat zonder transform (de zoom zelf telt hier niet mee).
+            const cw = m.offsetWidth, ch = m.offsetHeight, s = Math.max(cw / nw, ch / nh);
+            const ox = nw * s * start.z - cw, oy = nh * s * start.z - ch;
+            let p = start;
+            m.dataset.panning = '';
+            const move = ev => {
+                p = {
+                    x: ox > .5 ? round(clamp(start.x - (ev.clientX - sx) / ox * 100, 0, 100)) : start.x,
+                    y: oy > .5 ? round(clamp(start.y - (ev.clientY - sy) / oy * 100, 0, 100)) : start.y,
+                    z: start.z,
+                };
+                place(m, p);
+            };
+            const up = () => {
+                m.removeEventListener('pointermove', move);
+                m.removeEventListener('pointerup', up);
+                m.removeEventListener('pointercancel', up);
+                delete m.dataset.panning;
+                if (p.x !== start.x || p.y !== start.y) commit(m, p);
+            };
+            m.addEventListener('pointermove', move);
+            m.addEventListener('pointerup', up);
+            m.addEventListener('pointercancel', up);
+        };
+
+        const zoomTarget = el => el.closest('.edmedia')?.querySelector('.thumb > img:not(.whole), .thumb > video:not(.whole)');
+        const onZoomInput = e => {
+            if (!e.target.matches?.('.cropzoom')) return;
+            const m = zoomTarget(e.target);
+            if (m) place(m, { ...readPlace(m), z: round(clamp(+e.target.value, 1, 4)) });
+        };
+        const onZoomChange = e => {
+            if (!e.target.matches?.('.cropzoom')) return;
+            const m = zoomTarget(e.target);
+            if (m) commit(m, readPlace(m));
+        };
+        let wheelTimer;
+        const onWheel = e => {
+            if (!e.ctrlKey) return; // gewoon scrollen blijft scrollen; Ctrl+scrollen en knijpen (trackpad) zoomen
+            const m = e.target.closest?.(CROP);
+            if (!m || m.classList.contains('whole')) return;
+            e.preventDefault();
+            const p = readPlace(m);
+            p.z = round(clamp(p.z * Math.exp(-e.deltaY * .01), 1, 4));
+            place(m, p);
+            const range = m.closest('.edmedia')?.querySelector('.cropzoom');
+            if (range) range.value = p.z;
+            clearTimeout(wheelTimer);
+            wheelTimer = setTimeout(() => commit(m, readPlace(m)), 250);
+        };
+        // "Vullen"/"Hele beeld" wisselen verandert alleen de class: dan opnieuw de resolutie bekijken.
+        const watcher = new MutationObserver(list => {
+            for (const r of list) if (r.target.matches?.(CROP)) checkRes(r.target);
+        });
+        watcher.observe(sheet, { subtree: true, attributes: true, attributeFilter: ['class', 'data-z'] });
+
+        sheet.addEventListener('pointerdown', onPointerDown);
+        sheet.addEventListener('input', onZoomInput);
+        sheet.addEventListener('change', onZoomChange);
+        sheet.addEventListener('wheel', onWheel, { passive: false });
+        const disposeCrop = () => {
+            sheet.removeEventListener('pointerdown', onPointerDown);
+            sheet.removeEventListener('input', onZoomInput);
+            sheet.removeEventListener('change', onZoomChange);
+            sheet.removeEventListener('wheel', onWheel);
+            watcher.disconnect();
+            clearTimeout(wheelTimer);
+        };
+
         let dragId = null;
         let over = null;
         const clearOver = () => { over?.classList.remove('dropping', 'dropbefore', 'dropafter'); over = null; };
@@ -130,6 +255,7 @@ window.storysoft = (() => {
         sheet.addEventListener('drop', onDrop);
         document.addEventListener('paste', onPaste);
         sheets.set(sheet, () => {
+            disposeCrop();
             sheet.removeEventListener('dragstart', onDragStart);
             sheet.removeEventListener('dragend', onDragEnd);
             sheet.removeEventListener('dragover', onDragOver);

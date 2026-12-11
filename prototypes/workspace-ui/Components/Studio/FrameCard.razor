@@ -50,6 +50,28 @@ else
                 </form>
             }
             @if (Error is not null) { <small class="err">@Error</small> }
+            @if (F.Media is { } fm)
+            {
+                @* Kadrering. Slepen en het zoomschuifje werken live in storysoft.js (geen ronde via .NET per beweging);
+                   pas bij loslaten komt de nieuwe stand via Reframe terug en wordt hij bewaard. *@
+                <div class="cropbar">
+                    <span class="seg">
+                        <button class="@(!fm.Whole ? "on" : "")" @onclick="() => SetWhole(false)">@S.T("media.fill")</button>
+                        <button class="@(fm.Whole ? "on" : "")" @onclick="() => SetWhole(true)">@S.T("media.whole")</button>
+                    </span>
+                    @if (!fm.Whole)
+                    {
+                        <label class="zoom" title="@S.T("media.zoom")">
+                            <Icon Name="minus" Size="12" />
+                            <input type="range" class="cropzoom" min="1" max="4" step="0.01" value="@fm.Zoom.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" aria-label="@S.T("media.zoom")" />
+                            <Icon Name="plus" Size="12" />
+                        </label>
+                        <button class="linkbtn small" disabled="@(!fm.Adjusted)" @onclick="ResetCrop">@S.T("media.center")</button>
+                    }
+                </div>
+                <small class="muted">@(fm.Whole ? S.T("media.wholeHint") : S.T("media.cropHint"))</small>
+                <small class="reswarn"><span class="s">@S.T("media.lowres")</span><span class="z">@S.T("media.lowresZoom")</span></small>
+            }
             <small class="muted">@S.T("media.dropHint")</small>
         </div>
 
@@ -207,6 +229,36 @@ else
         F.Media = null;
         Changed();
     }
+
+    private void SetWhole(bool whole)
+    {
+        if (F.Media is not { } m || m.Whole == whole) return;
+        m.Whole = whole;
+        Changed();
+    }
+
+    private void ResetCrop()
+    {
+        if (F.Media is not { } m) return;
+        (m.Zoom, m.X, m.Y) = (1, 50, 50);
+        Changed();
+    }
+
+    // Een kaart die niet open staat, alleen opnieuw tekenen als er iets zichtbaars veranderd is. Het vel heeft
+    // vaak tien of meer shots, en elke klik of wijziging tekende ze anders allemaal opnieuw (merkbaar traag).
+    private string? drawn;
+    private bool changed = true;
+
+    protected override void OnParametersSet()
+    {
+        if (Selected) { drawn = null; changed = true; return; }
+        var look = string.Join('|', Index, OpenCount, CommentCount, HasCustomerFeedback, Busy, Sb.Vertical, S.Ws.Lang,
+            F.Subject, F.Framing, F.Angle, F.Camera, F.Seconds, F.Hue, F.Description, F.Audio, F.Media?.Look, F.Media is { } m ? S.Ws.Store.Url(m) : "");
+        changed = look != drawn;
+        drawn = look;
+    }
+
+    protected override bool ShouldRender() => changed || Selected;
 
     private static bool IsUrl(string s) => Uri.TryCreate(s.Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
 

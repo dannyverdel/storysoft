@@ -126,15 +126,13 @@
                 </button>
             }
 
-            <form class="cform" @onsubmit="PostComment">
-                <input @bind="draft" @bind:event="oninput"
-                       placeholder="@(selected is null ? S.T("comments.placeholder") : S.T("comments.onShot", Storyboard.NumberOf(selected)))" />
+            <CommentBox Class="cform" ButtonText="@S.T("comments.send")" OnSubmit="PostComment"
+                        Placeholder="@(selected is null ? S.T("comments.placeholder") : S.T("comments.onShot", Storyboard.NumberOf(selected)))">
                 @if (Storyboard.Share is { } share)
                 {
                     <label class="check"><input type="checkbox" @bind="toRecipient" /> @S.T("comments.toRecipient", share.RecipientName)</label>
                 }
-                <button class="solid" type="submit" disabled="@string.IsNullOrWhiteSpace(draft)">@S.T("comments.send")</button>
-            </form>
+            </CommentBox>
         </div>
     </aside>
 </div>
@@ -155,14 +153,13 @@
     private readonly HashSet<string> busy = [];
     private readonly Dictionary<string, string> errors = [];
     private string? message;
-    private string draft = "";
     private bool toRecipient, hideResolved, playing, settled;
     private int playFrom;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        bridge = DotNetObjectReference.Create(new SheetBridge(OnMedia, OnMove, OnBusy, OnFailed));
+        bridge = DotNetObjectReference.Create(new SheetBridge(OnMedia, OnMove, OnBusy, OnFailed, OnReframe));
         await JS.InvokeVoidAsync("storysoft.initSheet", sheet, bridge);
         // Na de getrapte binnenkomst: shots die later opnieuw renderen (bv. na bewerken) komen direct in beeld.
         await Task.Delay(1600);
@@ -257,6 +254,13 @@
         Ws.Touch(Storyboard);
     });
 
+    private Task OnReframe(string frameId, double x, double y, double zoom) => InvokeAsync(() =>
+    {
+        if (Storyboard.Frames.FirstOrDefault(f => f.Id == frameId)?.Media is not { } m) return;
+        (m.X, m.Y, m.Zoom) = (Math.Clamp(x, 0, 100), Math.Clamp(y, 0, 100), Math.Clamp(zoom, 1, 4));
+        Ws.Touch(Storyboard);
+    });
+
     private Task OnMove(string frameId, int toIndex) => InvokeAsync(() => Ws.MoveFrame(Storyboard, frameId, toIndex));
 
     private Task OnBusy(string? frameId, bool on) => InvokeAsync(() =>
@@ -271,12 +275,7 @@
         StateHasChanged();
     });
 
-    private void PostComment()
-    {
-        if (string.IsNullOrWhiteSpace(draft)) return;
-        Ws.AddComment(Storyboard, selected, draft, toRecipient);
-        draft = "";
-    }
+    private void PostComment(string text) => Ws.AddComment(Storyboard, selected, text, toRecipient);
 
     private string ColorOf(Comment c) =>
         c.FromRecipient ? customer?.Color ?? "#c0392b" : Ws.UserByName(c.Author)?.Color ?? "#8a7f70";

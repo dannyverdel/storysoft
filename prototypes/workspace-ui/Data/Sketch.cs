@@ -18,7 +18,18 @@ public static class Sketch
 
     private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
-    public static MarkupString Svg(Frame f, bool vertical) => new(Render(f, vertical));
+    // Een schets hangt alleen af van deze velden. Opbouwen kost in de browser (WebAssembly) al snel een paar ms per stuk,
+    // en een pagina tekent er tientallen bij elke wijziging; daarom één keer opbouwen en daarna hergebruiken.
+    // Dezelfde string-instantie helpt Blazor ook: die ziet meteen dat er niets veranderd is.
+    private static readonly Dictionary<(string Id, int Hue, string Subject, string Angle, string Framing, string Camera, bool Vertical), MarkupString> Cache = [];
+
+    public static MarkupString Svg(Frame f, bool vertical)
+    {
+        var key = (f.Id, f.Hue, f.Subject, f.Angle, f.Framing, f.Camera, vertical);
+        if (Cache.TryGetValue(key, out var svg)) return svg;
+        if (Cache.Count >= 600) Cache.Clear(); // de shotbibliotheek toont er duizenden; geheugen begrenzen
+        return Cache[key] = new MarkupString(Render(f, vertical));
+    }
 
     public static string Render(Frame f, bool vertical)
     {

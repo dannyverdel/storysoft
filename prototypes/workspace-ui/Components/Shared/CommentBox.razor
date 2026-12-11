@@ -1,0 +1,33 @@
+@* PROTOTYPE — tekstveld met verstuurknop dat zijn eigen tekst bijhoudt. Een toetsaanslag tekent alleen dit formulier
+   opnieuw, niet de hele pagina met alle shots eromheen (dat maakte typen haperig). De pagina krijgt de tekst pas bij versturen. *@
+<form class="@Class" @onsubmit="Submit">
+    <input @ref="input" @bind="text" @bind:event="oninput" placeholder="@Placeholder" disabled="@Disabled" />
+    @ChildContent
+    <button class="@ButtonClass" type="submit" disabled="@(Disabled || (!AllowEmpty && string.IsNullOrWhiteSpace(text)))">@ButtonText</button>
+</form>
+
+@code {
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string ButtonText { get; set; } = "";
+    [Parameter] public string ButtonClass { get; set; } = "solid";
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Ook versturen zonder tekst (bijv. "wijzigingen vragen" met optionele toelichting).</summary>
+    [Parameter] public bool AllowEmpty { get; set; }
+    /// <summary>Komt tussen het tekstveld en de knop (bijv. een vinkje of een annuleerknop).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback<string> OnSubmit { get; set; }
+
+    private ElementReference input;
+    private string text = "";
+
+    public ValueTask FocusAsync() => input.FocusAsync();
+
+    private async Task Submit()
+    {
+        if (Disabled || (!AllowEmpty && string.IsNullOrWhiteSpace(text))) return;
+        var t = text.Trim();
+        text = "";
+        await OnSubmit.InvokeAsync(t);
+    }
+}

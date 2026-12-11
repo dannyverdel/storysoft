@@ -134,11 +134,8 @@ else
                         </div>
                     }
                     @if (visible.Count == 0) { <p class="muted">@T("client.noComments")</p> }
-                    <form class="cform" @onsubmit="Post">
-                        <input @bind="draft" @bind:event="oninput" disabled="@Preview"
-                               placeholder="@(selected is null ? T("client.commentPh") : T("client.commentOnShot", sb.NumberOf(selected)))" />
-                        <button class="solid" type="submit" disabled="@(Preview || string.IsNullOrWhiteSpace(draft))">@T("client.send")</button>
-                    </form>
+                    <CommentBox Class="cform" Disabled="Preview" ButtonText="@T("client.send")" OnSubmit="Post"
+                                Placeholder="@(selected is null ? T("client.commentPh") : T("client.commentOnShot", sb.NumberOf(selected)))" />
                     @if (selected is not null) { <button class="linkbtn" @onclick="() => selected = null">@T("client.allShots")</button> }
                 </aside>
             </div>
@@ -149,11 +146,10 @@ else
             <div class="clientbar">
                 @if (asking)
                 {
-                    <form class="askform" @onsubmit="SendChanges">
-                        <input @ref="askInput" @bind="changeText" @bind:event="oninput" placeholder="@T("client.changesPh")" />
+                    <CommentBox @ref="askBox" Class="askform" Placeholder="@T("client.changesPh")" AllowEmpty="true"
+                                ButtonClass="solid warn" ButtonText="@T("client.sendChanges")" OnSubmit="SendChanges">
                         <button type="button" class="ghost" @onclick="() => asking = false">@T("client.cancel")</button>
-                        <button type="submit" class="solid warn">@T("client.sendChanges")</button>
-                    </form>
+                    </CommentBox>
                 }
                 else if (sh.Decision == ShareDecision.Pending)
                 {
@@ -182,7 +178,6 @@ else
     private bool Preview => PreviewParam is "1" or "true";
     private Storyboard? sb;
     private string? selected;
-    private string draft = "", changeText = "";
     private bool asking, focusAsk, playing;
     private int playFrom;
 
@@ -191,7 +186,7 @@ else
         playFrom = from;
         playing = true;
     }
-    private ElementReference askInput;
+    private CommentBox? askBox;
 
     private string Lang => sb?.Share?.Language ?? "en";
     private string T(string key) => Texts.Get(Lang, key);
@@ -205,7 +200,7 @@ else
     {
         // Pas tellen als de pagina echt in een browser draait (niet bij het voorrenderen) en het geen voorbeeld is.
         if (firstRender && !Preview && sb is not null) ShareActions.MarkViewed(Store, sb);
-        if (focusAsk) { focusAsk = false; await askInput.FocusAsync(); }
+        if (focusAsk && askBox is not null) { focusAsk = false; await askBox.FocusAsync(); }
     }
 
     private void StartAsking()
@@ -222,19 +217,17 @@ else
 
     private void Toggle(string frameId) => selected = selected == frameId ? null : frameId;
 
-    private void Post()
+    private void Post(string text)
     {
-        if (Preview || sb is null || string.IsNullOrWhiteSpace(draft)) return;
-        ShareActions.Comment(Store, sb, selected, draft);
-        draft = "";
+        if (Preview || sb is null) return;
+        ShareActions.Comment(Store, sb, selected, text);
     }
 
-    private void SendChanges()
+    private void SendChanges(string text)
     {
         if (sb is null) return;
-        if (!string.IsNullOrWhiteSpace(changeText)) ShareActions.Comment(Store, sb, null, changeText);
+        if (text != "") ShareActions.Comment(Store, sb, null, text);
         ShareActions.Decide(Store, sb, ShareDecision.ChangesRequested);
-        changeText = "";
         asking = false;
     }
 

@@ -1,15 +1,19 @@
-@* PROTOTYPE — beeld van een shot: eigen media (foto/video/link/AI) als die er is, anders de automatische schets. *@
+@* PROTOTYPE — beeld van een shot: eigen media (foto/video/link/AI) als die er is, anders de automatische schets.
+   Media volgt de kadrering uit de shot-editor: vullen (met verplaatsen/zoomen) of het hele beeld met balken. *@
+@using System.Globalization
 @inject MockStore Store
 <div class="thumb @(Vertical ? "v" : "h") @Class">
     @if (Frame.Media is { } m)
     {
         if (m.IsVideo)
         {
-            <video src="@Store.Url(m)" muted loop autoplay playsinline preload="metadata" draggable="false"></video>
+            <video src="@Store.Url(m)" class="@(m.Whole ? "whole" : null)" style="@Placement(m)" data-x="@N(m.X)" data-y="@N(m.Y)" data-z="@N(m.Zoom)"
+                   muted loop autoplay playsinline preload="metadata" draggable="false"></video>
         }
         else
         {
-            <img src="@Store.Url(m)" alt="" loading="lazy" draggable="false" referrerpolicy="no-referrer" />
+            <img src="@Store.Url(m)" class="@(m.Whole ? "whole" : null)" style="@Placement(m)" data-x="@N(m.X)" data-y="@N(m.Y)" data-z="@N(m.Zoom)"
+                 alt="" decoding="async" draggable="false" referrerpolicy="no-referrer" />
         }
     }
     else
@@ -22,4 +26,30 @@
     [Parameter, EditorRequired] public Frame Frame { get; set; } = default!;
     [Parameter] public bool Vertical { get; set; }
     [Parameter] public string? Class { get; set; }
+
+    private static string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Vullen: het punt (X%, Y%) van het beeld staat op (X%, Y%) van het kader en daar wordt omheen ingezoomd.
+    /// Zo dekt het beeld altijd het hele kader, ook helemaal naar een rand geschoven. (Zelfde rekensom in storysoft.js.)
+    /// </summary>
+    private static string? Placement(Media m) =>
+        m.Whole || !m.Adjusted ? null : $"object-position:{N(m.X)}% {N(m.Y)}%;transform-origin:{N(m.X)}% {N(m.Y)}%;transform:scale({N(m.Zoom)})";
+
+    // Blazor tekent een onderdeel met een object als parameter altijd opnieuw, ook als er niets veranderd is.
+    // Een pagina heeft tientallen van deze beelden; alleen opnieuw tekenen als wat je ziet echt anders is.
+    private string? shown;
+    private bool changed = true;
+
+    protected override void OnParametersSet()
+    {
+        var f = Frame;
+        var now = f.Media is { } m
+            ? $"{Class}|{Vertical}|m|{Store.Url(m)}|{m.Look}"
+            : $"{Class}|{Vertical}|s|{f.Id}|{f.Hue}|{f.Subject}|{f.Angle}|{f.Framing}|{f.Camera}";
+        changed = now != shown;
+        shown = now;
+    }
+
+    protected override bool ShouldRender() => changed;
 }

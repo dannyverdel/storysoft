@@ -537,6 +537,18 @@ figcaption i { color: var(--ink-2); font: italic 400 13.5px/1.4 var(--f-display)
 .mediabar button:hover:not(:disabled), .mediabar button.on { box-shadow: inset 0 0 0 1px var(--ink); }
 .mediabar button.ai:not(:disabled) { background: linear-gradient(135deg, #FFF4EC, #F6EEFF); }
 .linkform { display: flex; gap: 6px; }
+/* Kadrering: vullen (slepen + zoomen) of het hele beeld. Slepen en zoomen zelf: storysoft.js. */
+.cropbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cropbar .zoom { flex: 1; min-width: 150px; display: inline-flex; align-items: center; gap: 8px; color: var(--ink-3); }
+.cropzoom { flex: 1; min-width: 0; accent-color: var(--rec); }
+.edmedia .thumb > img:not(.whole), .edmedia .thumb > video:not(.whole) { cursor: grab; touch-action: none; user-select: none; }
+.edmedia .thumb > [data-panning] { cursor: grabbing; }
+.edmedia .mtag { pointer-events: none; }
+.reswarn { display: none; color: var(--rec-ink); font-weight: 550; }
+.reswarn[data-res] { display: block; }
+.reswarn .z, .reswarn[data-zoomed] .s { display: none; }
+.reswarn[data-zoomed] .z { display: inline; }
+.reswarn[data-res]::before { content: attr(data-res) " · "; font: 600 11.5px/1 var(--f-mono); }
 .err { color: var(--rec-ink); font-weight: 550; }
 .edform { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
@@ -732,6 +744,11 @@ select.inline { border: 0; border-radius: 8px; padding: 4px 6px; background: #ff
 @keyframes kb2 { from { transform: scale(1.07) translate(-2.2%, 1%); } to { transform: scale(1.07) translate(2.2%, -1%); } }
 @keyframes kb3 { from { transform: scale(1.02) translate(0, 1.6%); } to { transform: scale(1.11) translate(-.6%, -1.2%); } }
 .layer .thumb { width: 100%; height: 100% !important; aspect-ratio: auto !important; border-radius: 0 !important; background: #000 !important; }
+.anim .screen .layer .thumb img, .anim .screen .layer .thumb video { background: #000; }
+/* "Hele beeld": een zachte duw naar binnen vanaf iets kleiner, zodat er nooit iets van het beeld wegvalt.
+   De zaal eromheen is ook zwart, dus de rand van de laag is niet te zien. */
+.layer.whole { animation-name: fade, kbw; }
+@keyframes kbw { from { transform: scale(.95); } to { transform: scale(1); } }
 
 .vignette { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(120% 95% at 50% 45%, transparent 55%, rgba(0, 0, 0, .55)); }
 .screen::after {

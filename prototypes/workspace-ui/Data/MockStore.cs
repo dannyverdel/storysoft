@@ -51,18 +51,15 @@ public sealed class MockStore
 
     // ── Bewaren en inlezen (StoreSync) ───────────────────────────────────
 
-    private sealed record Snapshot(
-        int Version, List<Organization> Orgs, List<User> Users, List<Membership> Memberships, List<Invite> Invites,
-        List<Customer> Customers, List<Project> Projects, List<Storyboard> Storyboards);
-
     public string Export() =>
-        JsonSerializer.Serialize(new Snapshot(DataVersion, Orgs, Users, Memberships, Invites, Customers, Projects, Storyboards));
+        JsonSerializer.Serialize(new StoreSnapshot(DataVersion, Orgs, Users, Memberships, Invites, Customers, Projects, Storyboards),
+            StoreJson.Default.StoreSnapshot);
 
     /// <summary>Vervangt alle data door de bewaarde stand. False bij een oudere versie of onleesbare data.</summary>
     public bool TryImport(string json)
     {
-        Snapshot? s;
-        try { s = JsonSerializer.Deserialize<Snapshot>(json); }
+        StoreSnapshot? s;
+        try { s = JsonSerializer.Deserialize(json, StoreJson.Default.StoreSnapshot); }
         catch (JsonException) { return false; }
         if (s is null || s.Version != DataVersion) return false;
         (Orgs, Users, Memberships, Invites, Customers, Projects, Storyboards) =

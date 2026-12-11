@@ -35,8 +35,12 @@ public sealed class SheetBridge(
     Func<string?, string, bool, MediaKind, Task> onMedia,
     Func<string, int, Task> onMove,
     Func<string?, bool, Task> onBusy,
-    Func<string, Task> onFailed)
+    Func<string, Task> onFailed,
+    Func<string, double, double, double, Task> onReframe)
 {
+    /// <summary>Na slepen of zoomen in de shot-editor (storysoft.js): nieuwe kadrering bewaren.</summary>
+    [JSInvokable] public Task Reframe(string frameId, double x, double y, double zoom) => onReframe(frameId, x, y, zoom);
+
     [JSInvokable]
     public Task MediaAdded(string? frameId, string src, bool isVideo, string kind) =>
         onMedia(frameId, src, isVideo, kind == "link" ? MediaKind.Link : MediaKind.Upload);

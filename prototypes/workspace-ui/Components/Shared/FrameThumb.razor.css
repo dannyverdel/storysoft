@@ -3,3 +3,5 @@
 .thumb.v { aspect-ratio: 9 / 16; }
 .thumb ::deep svg { width: 100%; height: 100%; display: block; }
 .thumb img, .thumb video { width: 100%; height: 100%; display: block; object-fit: cover; background: #2a2520; }
+/* "Hele beeld": niets afsnijden, balken zoals bij een film. */
+.thumb img.whole, .thumb video.whole { object-fit: contain; background: #14110E; }

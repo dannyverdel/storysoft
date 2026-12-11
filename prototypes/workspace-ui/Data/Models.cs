@@ -52,6 +52,20 @@ public sealed class Media
     /// <summary>"media/{id}" voor uploads (in de browser bewaard), een data-URL voor AI, of een externe URL.</summary>
     public required string Src { get; init; }
     public bool IsVideo { get; init; }
+
+    // ── Kadrering (instelbaar in de shot-editor) ──
+    /// <summary>Het hele beeld tonen (met balken) in plaats van het kader te vullen en bij te snijden.</summary>
+    public bool Whole { get; set; }
+    /// <summary>Bij vullen: 1 = precies passend, tot 4 = ingezoomd.</summary>
+    public double Zoom { get; set; } = 1;
+    /// <summary>Bij vullen: welk punt van het beeld vast blijft staan, in procent (50/50 = midden).</summary>
+    public double X { get; set; } = 50;
+    public double Y { get; set; } = 50;
+
+    public bool Adjusted => Zoom != 1 || X != 50 || Y != 50;
+
+    /// <summary>Alles wat bepaalt hoe het beeld eruitziet; ongewijzigd = niet opnieuw tekenen.</summary>
+    public string Look => $"{Kind}|{Src}|{IsVideo}|{Whole}|{Zoom:0.###}|{X:0.##}|{Y:0.##}";
 }
 
 /// <summary>
