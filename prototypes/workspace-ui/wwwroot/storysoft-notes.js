@@ -96,13 +96,16 @@ window.storysoft.notes = (() => {
         }
         const block = () => blockOf(getSelection().anchorNode, doc);
         const list = () => listOf(getSelection().anchorNode, doc);
+        // Tekst los in het veld (bv. na alles wissen): eerst een gewone alinea van maken, zodat opmaak nooit het
+        // veld zelf raakt.
+        if (block() === doc) document.execCommand('formatBlock', false, 'p');
         const plain = () => { if (/^(H2|H3|BLOCKQUOTE)$/.test(block().tagName)) document.execCommand('formatBlock', false, 'p'); };
         const unlist = () => { const l = list(); if (l) document.execCommand(l.tagName === 'OL' ? 'insertOrderedList' : 'insertUnorderedList'); };
         // Nieuwe lijst. Op een lege regel bouwen we hem zelf: Chrome zet hem daar anders bínnen de lege alinea.
         const makeList = (tag, todo) => {
             plain();
             const b = block();
-            if (/^(P|DIV)$/.test(b.tagName) && !b.textContent.trim()) {
+            if (b !== doc && /^(P|DIV)$/.test(b.tagName) && !b.textContent.trim()) {
                 const l = document.createElement(tag);
                 if (todo) l.className = 'todo';
                 const li = document.createElement('li');
@@ -293,7 +296,10 @@ window.storysoft.notes = (() => {
 
     function load(st, html) {
         st.sent = html || '';
-        st.doc.replaceChildren(...clean(html).childNodes);
+        const out = clean(html);
+        // Leeg veld: begin met een lege alinea, zodat de eerste regel net zo werkt als elke andere regel.
+        if (isEmpty(out)) out.innerHTML = '<p><br></p>';
+        st.doc.replaceChildren(...out.childNodes);
         delete st.root.dataset.dirty;
         placeholder(st);
     }
