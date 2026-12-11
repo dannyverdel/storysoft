@@ -1,0 +1,291 @@
+@* PROTOTYPE — het storyboard-vel: shots bewerken op het vel, media slepen/plakken, delen en opmerkingen in de rail. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject AiImageService AiService
+
+<div class="canvaswrap">
+    <div class="canvas">
+        <header class="sbhead">
+            <div class="rv">
+                <span class="eyebrow">@(customer?.Name ?? S.T("home.ownShort")) <span class="muted">/</span> @project.Name</span>
+                <input class="titleedit" value="@Storyboard.Title" @onchange="Rename" aria-label="@S.T("f.sbTitle")" />
+                <div class="sbmeta">
+                    <StatusChip Ws="Ws" Status="Storyboard.Status" />
+                    <span class="mono"><b>@Storyboard.Frames.Count</b> shots · <b>@Storyboard.Duration</b> · @(Storyboard.Vertical ? "9:16" : "16:9")</span>
+                </div>
+            </div>
+            <div class="sbacts rv" style="--i:1">
+                <span class="seg" title="@S.T("f.format")">
+                    <button class="@(!Storyboard.Vertical ? "on" : "")" @onclick="() => SetVertical(false)">16:9</button>
+                    <button class="@(Storyboard.Vertical ? "on" : "")" @onclick="() => SetVertical(true)">9:16</button>
+                </span>
+                @if (Storyboard.Share is null)
+                {
+                    <span class="seg">
+                        <button class="@(Storyboard.Status == StoryboardStatus.Draft ? "on" : "")" @onclick="() => Ws.SetStatus(Storyboard, StoryboardStatus.Draft)">@Ws.Status(StoryboardStatus.Draft)</button>
+                        <button class="@(Storyboard.Status == StoryboardStatus.InReview ? "on" : "")" @onclick="() => Ws.SetStatus(Storyboard, StoryboardStatus.InReview)">@Ws.Status(StoryboardStatus.InReview)</button>
+                    </span>
+                }
+                <button class="outline" @onclick="() => Pick(null, true)" title="@S.T("sb.addPhotosHint")"><Icon Name="upload" Size="15" />@S.T("sb.addPhotos")</button>
+                <button class="cta rec" disabled="@(Storyboard.Frames.Count == 0)" @onclick="() => Play(0)" title="@S.T("anim.playHint")">
+                    @S.T("anim.play")<span class="ci"><Icon Name="play" Size="14" /></span>
+                </button>
+            </div>
+        </header>
+
+        @if (message is not null)
+        {
+            <div class="toast" @onclick="() => message = null">@message <Icon Name="close" Size="16" /></div>
+        }
+
+        @if (Storyboard.Frames.Count > 0)
+        {
+            var total = Math.Max(1, Storyboard.TotalSeconds);
+            var step = total <= 30 ? 5 : total <= 90 ? 15 : total <= 240 ? 30 : 60;
+            <div class="timeline rv" style="--i:2" aria-label="@S.T("sb.timeline")">
+                <div class="tl-track">
+                    @for (var i = 0; i < Storyboard.Frames.Count; i++)
+                    {
+                        var f = Storyboard.Frames[i];
+                        <button class="tl-seg @(selected == f.Id ? "sel" : "")" style="flex:@f.Seconds; --h:@f.Hue" @key="f.Id"
+                                title="#@(i + 1) · @Ws.ShotLine(f)" @onclick="() => FocusFrame(f.Id)">
+                            <FrameThumb Frame="f" Vertical="Storyboard.Vertical" />
+                            <span>@((i + 1).ToString("00"))</span>
+                            <em>@(f.Seconds)s</em>
+                        </button>
+                    }
+                </div>
+                <div class="tl-ruler">
+                    @for (var t = 0; t < total; t += step)
+                    {
+                        <span style="left:@((t * 100.0 / total).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%">@Tc(t)</span>
+                    }
+                    <span style="left:100%">@Tc(total)</span>
+                </div>
+            </div>
+        }
+
+        <div class="lightbox rv" style="--i:3">
+            <div class="sheet @(Storyboard.Vertical ? "vert" : "") @(settled ? "settled" : "")" @ref="sheet">
+                @for (var i = 0; i < Storyboard.Frames.Count; i++)
+                {
+                    var f = Storyboard.Frames[i];
+                    var idx = i;
+                    var comments = Storyboard.Comments.Where(c => c.FrameId == f.Id).ToList();
+                    <FrameCard @key="f.Id" Sb="Storyboard" F="f" Index="i"
+                               Selected="selected == f.Id" Busy="busy.Contains(f.Id)" Error="@errors.GetValueOrDefault(f.Id)"
+                               AiAvailable="AiService.IsConfigured" CommentCount="comments.Count" OpenCount="comments.Count(c => c.IsOpen)"
+                               HasCustomerFeedback="comments.Any(c => c.FromRecipient)"
+                               Select="SelectFrame" PickMedia="() => Pick(f.Id, false)" Ai="() => GenerateAi(f)" Play="() => Play(idx)" />
+                }
+                <button class="addframe @(busy.Contains(NewKey) ? "busy" : "")" data-addframe @onclick="AddFrame">
+                    <b><Icon Name="plus" Size="20" /></b><span>@S.T("a.addShot")</span><small>@S.T("sb.dropHere")</small>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <Animatic @bind-Open="playing" Frames="Storyboard.Frames" Vertical="Storyboard.Vertical" Title="@Storyboard.Title"
+              Eyebrow="@($"{customer?.Name ?? S.T("home.ownShort")} · {project.Name}")" Lang="@Ws.Lang" StartIndex="playFrom" />
+
+    <aside class="rail rv" style="--i:2">
+        <SharePanel Storyboard="Storyboard" />
+
+        <div class="card comments">
+            @{
+                var openCount = Storyboard.Comments.Count(c => c.IsOpen);
+                var resolvedCount = Storyboard.Comments.Count(c => c.ResolvedAt is not null);
+            }
+            <h3>
+                @S.T("comments.title") <span>@Storyboard.Comments.Count</span>
+                @if (openCount > 0) { <em class="opencount">@S.T("comments.open", openCount)</em> }
+                @if (selected is not null) { <button class="clear" @onclick="() => SelectFrame(null)">@S.T("comments.all")</button> }
+            </h3>
+            @foreach (var c in Storyboard.Comments.Where(c => !hideResolved || c.ResolvedAt is null).OrderBy(c => c.At))
+            {
+                var onShot = selected is not null && c.FrameId == selected;
+                <div class="cmt @(c.FromRecipient ? "cust" : "") @(c.ResolvedAt is not null ? "resolved" : "") @(onShot ? "hl" : "") @(selected is not null && !onShot ? "dim" : "")" @onclick="() => FocusComment(c)">
+                    <div class="cmeta">
+                        <Avatar Initials="@Workspace.InitialsOf(c.Author)" Color="@ColorOf(c)" Size="20" />
+                        <b>@c.Author</b>
+                        @if (c.FrameId is not null) { <span class="fref">#@Storyboard.NumberOf(c.FrameId)</span> }
+                        @if (c.FromRecipient) { <span class="tag cust">@S.T("comments.customer")</span> }
+                        else if (c.ToRecipient) { <span class="tag vis">@S.T("comments.visible")</span> }
+                        else if (Storyboard.Share is not null) { <span class="tag">@S.T("comments.internal")</span> }
+                        <time>@Ws.Ago(c.At)</time>
+                    </div>
+                    <p>@c.Text</p>
+                    <FeedbackStatus C="c" />
+                </div>
+            }
+            @if (Storyboard.Comments.Count == 0) { <p class="muted">@S.T("comments.none")</p> }
+            @if (resolvedCount > 0)
+            {
+                <button class="linkbtn small" @onclick="() => hideResolved = !hideResolved">
+                    @(hideResolved ? S.T("comments.showResolved", resolvedCount) : S.T("comments.hideResolved"))
+                </button>
+            }
+
+            <form class="cform" @onsubmit="PostComment">
+                <input @bind="draft" @bind:event="oninput"
+                       placeholder="@(selected is null ? S.T("comments.placeholder") : S.T("comments.onShot", Storyboard.NumberOf(selected)))" />
+                @if (Storyboard.Share is { } share)
+                {
+                    <label class="check"><input type="checkbox" @bind="toRecipient" /> @S.T("comments.toRecipient", share.RecipientName)</label>
+                }
+                <button class="solid" type="submit" disabled="@string.IsNullOrWhiteSpace(draft)">@S.T("comments.send")</button>
+            </form>
+        </div>
+    </aside>
+</div>
+
+@code {
+    private const string NewKey = "+new";
+
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Storyboard Storyboard { get; set; } = default!;
+
+    private Workspace Ws => S.Ws;
+    private Project project => Ws.ProjectOf(Storyboard);
+    private Customer? customer => Ws.CustomerOf(Storyboard);
+
+    private ElementReference sheet;
+    private DotNetObjectReference<SheetBridge>? bridge;
+    private string? selected;
+    private readonly HashSet<string> busy = [];
+    private readonly Dictionary<string, string> errors = [];
+    private string? message;
+    private string draft = "";
+    private bool toRecipient, hideResolved, playing, settled;
+    private int playFrom;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        bridge = DotNetObjectReference.Create(new SheetBridge(OnMedia, OnMove, OnBusy, OnFailed));
+        await JS.InvokeVoidAsync("storysoft.initSheet", sheet, bridge);
+        // Na de getrapte binnenkomst: shots die later opnieuw renderen (bv. na bewerken) komen direct in beeld.
+        await Task.Delay(1600);
+        settled = true;
+        StateHasChanged();
+    }
+
+    private static string Tc(int s) => $"{s / 60}:{s % 60:00}";
+
+    private void Play(int from)
+    {
+        if (Storyboard.Frames.Count == 0) return;
+        selected = null;
+        playFrom = from;
+        playing = true;
+    }
+
+    private async Task FocusFrame(string id)
+    {
+        selected = id;
+        await JS.InvokeVoidAsync("storysoft.scrollToFrame", id);
+    }
+
+    private void SelectFrame(string? id)
+    {
+        selected = id;
+        if (id is null) toRecipient = false;
+    }
+
+    private async Task FocusComment(Comment c)
+    {
+        if (c.FrameId is null) return;
+        selected = c.FrameId;
+        await JS.InvokeVoidAsync("storysoft.scrollToFrame", c.FrameId);
+    }
+
+    private void Rename(ChangeEventArgs e)
+    {
+        var t = (e.Value as string)?.Trim();
+        if (string.IsNullOrEmpty(t)) return;
+        Storyboard.Title = t;
+        Ws.Touch(Storyboard);
+    }
+
+    private void SetVertical(bool v)
+    {
+        Storyboard.Vertical = v;
+        Ws.Touch(Storyboard);
+    }
+
+    private void AddFrame()
+    {
+        var f = Ws.AddFrame(Storyboard);
+        selected = f.Id;
+    }
+
+    private async Task Pick(string? frameId, bool multiple)
+    {
+        if (bridge is null) return;
+        await JS.InvokeVoidAsync("storysoft.pickFiles", bridge, frameId, multiple);
+    }
+
+    private async Task GenerateAi(Frame f)
+    {
+        if (!AiService.IsConfigured || !busy.Add(f.Id)) return;
+        errors.Remove(f.Id);
+        StateHasChanged();
+        try
+        {
+            f.Media = await AiService.GenerateAsync(f, Storyboard.Vertical);
+            Ws.Touch(Storyboard);
+        }
+        catch (Exception ex)
+        {
+            errors[f.Id] = S.T("media.aiFailed", ex.Message);
+        }
+        finally
+        {
+            busy.Remove(f.Id);
+            StateHasChanged();
+        }
+    }
+
+    // ── Aanroepen uit storysoft.js ──
+    private Task OnMedia(string? frameId, string src, bool isVideo, MediaKind kind) => InvokeAsync(() =>
+    {
+        var f = frameId is null ? null : Storyboard.Frames.FirstOrDefault(x => x.Id == frameId);
+        f ??= Ws.AddFrame(Storyboard);
+        f.Media = new Media { Kind = kind, Src = src, IsVideo = isVideo };
+        errors.Remove(f.Id);
+        message = null;
+        Ws.Touch(Storyboard);
+    });
+
+    private Task OnMove(string frameId, int toIndex) => InvokeAsync(() => Ws.MoveFrame(Storyboard, frameId, toIndex));
+
+    private Task OnBusy(string? frameId, bool on) => InvokeAsync(() =>
+    {
+        if (on) busy.Add(frameId ?? NewKey); else busy.Remove(frameId ?? NewKey);
+        StateHasChanged();
+    });
+
+    private Task OnFailed(string msg) => InvokeAsync(() =>
+    {
+        message = msg == "type" ? S.T("media.wrongType") : S.T("media.failed", msg);
+        StateHasChanged();
+    });
+
+    private void PostComment()
+    {
+        if (string.IsNullOrWhiteSpace(draft)) return;
+        Ws.AddComment(Storyboard, selected, draft, toRecipient);
+        draft = "";
+    }
+
+    private string ColorOf(Comment c) =>
+        c.FromRecipient ? customer?.Color ?? "#c0392b" : Ws.UserByName(c.Author)?.Color ?? "#8a7f70";
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("storysoft.disposeSheet", sheet); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        bridge?.Dispose();
+    }
+}

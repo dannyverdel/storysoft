@@ -1,0 +1,25 @@
+@* PROTOTYPE — beeld van een shot: eigen media (foto/video/link/AI) als die er is, anders de automatische schets. *@
+@inject MockStore Store
+<div class="thumb @(Vertical ? "v" : "h") @Class">
+    @if (Frame.Media is { } m)
+    {
+        if (m.IsVideo)
+        {
+            <video src="@Store.Url(m)" muted loop autoplay playsinline preload="metadata" draggable="false"></video>
+        }
+        else
+        {
+            <img src="@Store.Url(m)" alt="" loading="lazy" draggable="false" referrerpolicy="no-referrer" />
+        }
+    }
+    else
+    {
+        @Sketch.Svg(Frame, Vertical)
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Frame Frame { get; set; } = default!;
+    [Parameter] public bool Vertical { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

@@ -1,0 +1,65 @@
+@* PROTOTYPE — klant toevoegen of bewerken. De taal is alleen de standaardkeuze bij het delen. *@
+<Modal Open="Open" OpenChanged="OpenChanged" Title="@(Customer is null ? S.T("a.newCustomer") : S.T("cust.edit"))">
+    <form class="fields" @onsubmit="Save">
+        <label>
+            <span>@S.T("f.company")</span>
+            <input @ref="first" @bind="name" @bind:event="oninput" placeholder="@S.T("f.companyPh")" />
+        </label>
+        <div class="two">
+            <label><span>@S.T("f.contact")</span><input @bind="contact" @bind:event="oninput" /></label>
+            <label><span>@S.T("f.email")</span><input type="email" @bind="email" @bind:event="oninput" /></label>
+        </div>
+        <label>
+            <span>@S.T("f.shareLang")</span>
+            <select @bind="lang">
+                @foreach (var l in Workspace.Languages) { <option value="@l">@Workspace.LanguageName(l)</option> }
+            </select>
+            <small>@S.T("f.shareLangHint")</small>
+        </label>
+        <div class="formfoot">
+            <button type="button" class="ghost" @onclick="() => OpenChanged.InvokeAsync(false)">@S.T("a.cancel")</button>
+            <button type="submit" class="solid" disabled="@string.IsNullOrWhiteSpace(name)">@(Customer is null ? S.T("a.add") : S.T("a.save"))</button>
+        </div>
+    </form>
+</Modal>
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public Customer? Customer { get; set; }
+
+    private string name = "", contact = "", email = "", lang = "nl";
+    private bool wasOpen, focus;
+    private ElementReference first;
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !wasOpen)
+        {
+            name = Customer?.Name ?? "";
+            contact = Customer?.Contact ?? "";
+            email = Customer?.Email ?? "";
+            lang = Customer?.Language ?? S.Ws.Lang;
+            focus = true;
+        }
+        wasOpen = Open;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focus && Open) { focus = false; await first.FocusAsync(); }
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        await OpenChanged.InvokeAsync(false);
+        if (Customer is null)
+        {
+            var c = S.Ws.AddCustomer(name, contact, email, lang);
+            S.Go(S.HrefFor(c));
+        }
+        else S.Ws.UpdateCustomer(Customer, name, contact, email, lang);
+    }
+}

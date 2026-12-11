@@ -1,0 +1,104 @@
+@* PROTOTYPE — klantpagina: gegevens, projecten met storyboards, wat er gedeeld is en wat de klant zei. *@
+<main class="page">
+    <header class="phead">
+        <span class="cmark big rv" style="background:@Customer.Color">@Workspace.InitialsOf(Customer.Name)</span>
+        <div class="rv" style="--i:1">
+            <span class="eyebrow">@S.T("nav.customers")</span>
+            <h1>@Customer.Name</h1>
+            <p>
+                @if (Customer.Contact != "") { <span>@Customer.Contact</span> }
+                @if (Customer.Email != "") { <a href="mailto:@Customer.Email">@Customer.Email</a> }
+                <span class="langtag" title="@S.T("cust.langHint")">@S.T("cust.lang", Workspace.LanguageName(Customer.Language))</span>
+            </p>
+        </div>
+        <div class="acts rv" style="--i:2">
+            <button class="outline" @onclick="() => edit = true"><Icon Name="pencil" Size="15" />@S.T("a.edit")</button>
+            <button class="cta" @onclick="() => newProject = true">@S.T("a.newProject")<span class="ci"><Icon Name="plus" Size="16" /></span></button>
+        </div>
+    </header>
+
+    @{ var waitingCount = shared.Count(s => s.Share!.Decision == ShareDecision.Pending); }
+    <div class="stats">
+        <div class="rv" style="--i:2"><b>@projects.Count.ToString("00")</b><span>@S.T("stat.projects")</span></div>
+        <div class="rv" style="--i:3"><b>@sbs.Count.ToString("00")</b><span>@S.T("stat.storyboards")</span></div>
+        <div class="rv @(waitingCount > 0 ? "hot" : "")" style="--i:4"><b>@waitingCount.ToString("00")</b><span>@S.T("stat.waiting")</span></div>
+        <div class="rv" style="--i:5"><b>@sbs.Count(s => s.Status == StoryboardStatus.Approved).ToString("00")</b><span>@S.T("stat.approved")</span></div>
+    </div>
+
+    <div class="cols">
+        <div class="maincol rv" style="--i:6">
+            @foreach (var p in projects) { <ProjectBlock @key="p.Id" Project="p" /> }
+            @if (projects.Count == 0)
+            {
+                <div class="emptycard">
+                    <b>@S.T("cust.noProjects")</b>
+                    <p>@S.T("cust.noProjectsHint")</p>
+                    <button class="solid" @onclick="() => newProject = true">+ @S.T("a.newProject")</button>
+                </div>
+            }
+        </div>
+
+        <aside class="side rv" style="--i:7">
+            <div class="card">
+                <h3>@S.T("cust.shares")</h3>
+                @foreach (var sb in shared)
+                {
+                    <a class="sharerow" href="@S.HrefFor(sb)">
+                        @if (sb.Frames.Count > 0) { <FrameThumb Frame="sb.Frames[0]" Vertical="false" Class="mini" /> }
+                        <span><b>@sb.Title</b><small>@Ws.ShareLine(sb.Share!)</small></span>
+                        <span class="lang" title="@Workspace.LanguageName(sb.Share!.Language)">@sb.Share!.Language.ToUpperInvariant()</span>
+                    </a>
+                }
+                @if (shared.Count == 0) { <p class="muted">@S.T("cust.noShares")</p> }
+            </div>
+
+            <div class="card">
+                <h3>@S.T("cust.feedback") @if (openFeedback.Count > 0) { <span>@openFeedback.Count</span> }</h3>
+                @foreach (var (sb, cm) in openFeedback)
+                {
+                    <div class="cmt cust">
+                        <span class="cmeta">
+                            <b>@cm.Author</b>
+                            @if (cm.FrameId is not null) { <span class="fref">#@sb.NumberOf(cm.FrameId)</span> }
+                            <time>@Ws.Ago(cm.At)</time>
+                        </span>
+                        <p>@cm.Text</p>
+                        <span class="cmtfoot">
+                            <a href="@S.HrefFor(sb)">@sb.Title →</a>
+                            <FeedbackStatus C="cm" />
+                        </span>
+                    </div>
+                }
+                @if (openFeedback.Count == 0 && resolvedCount > 0) { <p class="alldone">✓ @S.T("cust.allResolved")</p> }
+                @if (openFeedback.Count > 0 && resolvedCount > 0) { <p class="muted">@S.T("cust.resolvedCount", resolvedCount)</p> }
+                @if (openFeedback.Count == 0 && resolvedCount == 0) { <p class="muted">@S.T("cust.noFeedback")</p> }
+            </div>
+        </aside>
+    </div>
+</main>
+
+<CustomerDialog @bind-Open="edit" Customer="Customer" />
+<ProjectDialog @bind-Open="newProject" Customer="Customer" />
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Customer Customer { get; set; } = default!;
+
+    private Workspace Ws => S.Ws;
+    private bool edit, newProject;
+    private List<Project> projects = [];
+    private List<Storyboard> sbs = [];
+    private List<Storyboard> shared = [];
+    private List<(Storyboard Sb, Comment Cm)> openFeedback = [];
+    private int resolvedCount;
+
+    protected override void OnParametersSet()
+    {
+        projects = Ws.ProjectsOf(Customer);
+        sbs = Ws.StoryboardsOf(Customer);
+        shared = sbs.Where(s => s.Share is not null).OrderByDescending(s => s.Share!.SharedAt).ToList();
+        openFeedback = sbs.SelectMany(s => s.Comments.Where(c => c.IsOpen).Select(c => (s, c)))
+            .OrderByDescending(x => x.c.At).ToList();
+        resolvedCount = sbs.Sum(s => s.Comments.Count(c => c.FromRecipient && c.ResolvedAt is not null));
+    }
+}

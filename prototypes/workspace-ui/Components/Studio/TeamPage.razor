@@ -1,0 +1,75 @@
+@* PROTOTYPE — de organisatie: leden, uitnodigingen en je andere organisaties. Geen rollen- of rechtenverschil. *@
+<main class="page">
+    <header class="phead">
+        <span class="cmark big" style="background:@Ws.Org.Color">@Workspace.InitialsOf(Ws.Org.Name)</span>
+        <div>
+            <h1>@Ws.Org.Name</h1>
+            <p>@S.T("team.sub", Ws.Members.Count, Ws.Customers.Count, Ws.AllProjects.Count)</p>
+        </div>
+    </header>
+
+    <div class="cols">
+        <div class="maincol">
+            <div class="card">
+                <h3>@S.T("team.members")</h3>
+                @foreach (var (u, role) in Ws.Members)
+                {
+                    <div class="member">
+                        <Avatar Initials="@u.Initials" Color="@u.Color" Size="36" />
+                        <span><b>@u.Name @if (u.Id == Ws.User.Id) { <em>(@S.T("team.you"))</em> }</b><small>@S.T("team.uiLang", Workspace.LanguageName(u.Language))</small></span>
+                        <span class="rolechip">@Ws.RoleName(role)</span>
+                    </div>
+                }
+            </div>
+
+            <div class="card">
+                <h3>@S.T("team.invites")</h3>
+                @foreach (var i in Ws.Invites)
+                {
+                    <div class="member">
+                        <span class="avatar ghosted">@@</span>
+                        <span><b>@i.Email</b><small>@S.T("team.invitedBy", i.InvitedBy.Split(' ')[0], Ws.Ago(i.At))</small></span>
+                        <span class="rolechip pending">@S.T("team.pending")</span>
+                    </div>
+                }
+                @if (Ws.Invites.Count == 0) { <p class="muted">@S.T("team.noInvites")</p> }
+                <form class="inviteform" @onsubmit="Invite">
+                    <input type="email" @bind="email" @bind:event="oninput" placeholder="@S.T("team.invitePh")" />
+                    <button class="solid" type="submit" disabled="@(!email.Contains('@'))">@S.T("team.invite")</button>
+                </form>
+            </div>
+        </div>
+
+        <aside class="side">
+            <div class="card">
+                <h3>@S.T("team.yourOrgs")</h3>
+                @foreach (var o in Ws.MyOrgs)
+                {
+                    var role = Ws.Store.Memberships.First(m => m.OrgId == o.Id && m.UserId == Ws.User.Id).Role;
+                    <a class="orgrow @(o.Id == Ws.Org.Id ? "cur" : "")" href="@S.Href("team", org: o.Id)">
+                        <span class="odot" style="background:@o.Color"></span>
+                        <span><b>@o.Name</b><small>@S.T("org.members", Ws.MemberCount(o)) · @Ws.RoleName(role)</small></span>
+                        @if (o.Id == Ws.Org.Id) { <i>✓</i> }
+                    </a>
+                }
+            </div>
+            <div class="card note">
+                <h3>@S.T("team.rightsTitle")</h3>
+                <p>@S.T("team.rights")</p>
+            </div>
+        </aside>
+    </div>
+</main>
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    private Workspace Ws => S.Ws;
+    private string email = "";
+
+    private void Invite()
+    {
+        if (!email.Contains('@')) return;
+        Ws.InviteMember(email);
+        email = "";
+    }
+}

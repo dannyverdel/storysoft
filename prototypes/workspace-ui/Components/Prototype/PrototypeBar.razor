@@ -1,0 +1,35 @@
+@* PROTOTYPE — demobalk: als wie ben je ingelogd, data resetten, AI-status. Niet bedoeld als product-UI. *@
+@inject MockStore Store
+@inject NavigationManager Nav
+@inject AiImageService Ai
+@inject StoreSync Sync
+
+<div class="protobar">
+    <b>PROTOTYPE</b>
+    <label>
+        ingelogd als
+        <select value="@CurrentUser.Id" @onchange="SwitchUser">
+            @foreach (var u in Store.Users.Where(u => u.Selectable))
+            {
+                <option value="@u.Id">@u.Name (@u.Language.ToUpperInvariant())</option>
+            }
+        </select>
+    </label>
+    <span class="ai @(Ai.IsConfigured ? "on" : "")" title="@(Ai.IsConfigured ? Ai.Describe : "Staat uit: deze versie draait zonder server, dus er is geen veilige plek voor een API-sleutel")">
+        AI-schets: @(Ai.IsConfigured ? "verbonden" : "niet ingesteld")
+    </span>
+    <a href="prototype/shots" target="_blank" title="Alle automatische schetsen naast elkaar">Shotbibliotheek ↗</a>
+    <button @onclick="Reset" title="Alle wijzigingen weggooien en opnieuw beginnen">Data resetten</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public User CurrentUser { get; set; } = default!;
+
+    private void SwitchUser(ChangeEventArgs e) => Nav.NavigateTo($"prototype/workspace?user={e.Value}");
+
+    private async Task Reset()
+    {
+        await Sync.ResetAsync();
+        Nav.NavigateTo($"prototype/workspace?user={CurrentUser.Id}");
+    }
+}

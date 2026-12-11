@@ -1,0 +1,9 @@
+@* PROTOTYPE — gedeelde avatar met initialen. *@
+<span class="avatar" style="background:@Color; width:@(Size)px; height:@(Size)px; font-size:@(Size * 0.4)px" title="@Title">@Initials</span>
+
+@code {
+    [Parameter] public string Initials { get; set; } = "";
+    [Parameter] public string Color { get; set; } = "#888";
+    [Parameter] public int Size { get; set; } = 26;
+    [Parameter] public string? Title { get; set; }
+}

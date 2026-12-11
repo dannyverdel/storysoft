@@ -1,0 +1,45 @@
+@* PROTOTYPE — een project met zijn storyboards als contactvellen. Gebruikt op de klantpagina en de projectpagina. *@
+<section class="proj">
+    @if (!Standalone)
+    {
+        <div class="projhead">
+            <h2><a href="@S.HrefFor(Project)">@Project.Name</a></h2>
+            <span class="muted">@Ws.Date(Project.Date)</span>
+            @if (Project.Platform is not null) { <span class="plat @HomePage.PlatformClass(Project.Platform)">@Project.Platform</span> }
+            <PhaseBar Project="Project" Editable="true" />
+            <span class="spacer"></span>
+            <button class="ghost" @onclick="() => newSb = true"><Icon Name="plus" Size="15" />@S.T("a.newStoryboard")</button>
+        </div>
+    }
+    @foreach (var sb in Ws.StoryboardsOf(Project))
+    {
+        var max = sb.Vertical ? 9 : 5;
+        <a class="sheetrow" href="@S.HrefFor(sb)">
+            <span class="sheettitle">
+                <span class="line"><b>@sb.Title</b><StatusChip Ws="Ws" Status="sb.Status" /></span>
+                <small>@S.T("meta.shots", sb.Frames.Count) · @sb.Duration · @(sb.Vertical ? "9:16" : "16:9")</small>
+                <small>@S.T("meta.updatedBy", Ws.Ago(sb.UpdatedAt), sb.UpdatedBy)</small>
+                @if (sb.Share is { } share) { <small class="shareline">@Ws.ShareLine(share)</small> }
+            </span>
+            <span class="contact @(sb.Vertical ? "v" : "")">
+                @foreach (var f in sb.Frames.Take(max)) { <FrameThumb Frame="f" Vertical="sb.Vertical" /> }
+                @if (sb.Frames.Count > max) { <span class="more">+@(sb.Frames.Count - max)</span> }
+            </span>
+        </a>
+    }
+    @if (Ws.StoryboardsOf(Project).Count == 0)
+    {
+        <button class="addrow" @onclick="() => newSb = true"><Icon Name="plus" Size="15" />@S.T("proj.firstSb")</button>
+    }
+</section>
+
+<StoryboardDialog @bind-Open="newSb" Project="Project" />
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Project Project { get; set; } = default!;
+    [Parameter] public bool Standalone { get; set; }
+
+    private Workspace Ws => S.Ws;
+    private bool newSb;
+}

@@ -1,0 +1,56 @@
+@* PROTOTYPE — nieuw storyboard in een project: titel en beeldformaat. *@
+<Modal Open="Open" OpenChanged="OpenChanged" Title="@S.T("sbnew.title", Project?.Name ?? "")">
+    <form class="fields" @onsubmit="Save">
+        <label>
+            <span>@S.T("f.sbTitle")</span>
+            <input @ref="first" @bind="title" @bind:event="oninput" placeholder="@S.T("f.sbTitlePh")" />
+        </label>
+        <span class="lbl">@S.T("f.format")</span>
+        <div class="formats">
+            <button type="button" class="fmtopt @(!vertical ? "on" : "")" @onclick="() => vertical = false">
+                <i class="fh"></i><b>16:9</b><small>@S.T("f.landscape")</small>
+            </button>
+            <button type="button" class="fmtopt @(vertical ? "on" : "")" @onclick="() => vertical = true">
+                <i class="fv"></i><b>9:16</b><small>@S.T("f.portrait")</small>
+            </button>
+        </div>
+        <div class="formfoot">
+            <button type="button" class="ghost" @onclick="() => OpenChanged.InvokeAsync(false)">@S.T("a.cancel")</button>
+            <button type="submit" class="solid" disabled="@string.IsNullOrWhiteSpace(title)">@S.T("sbnew.create")</button>
+        </div>
+    </form>
+</Modal>
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public Project? Project { get; set; }
+
+    private string title = "";
+    private bool vertical, wasOpen, focus;
+    private ElementReference first;
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !wasOpen)
+        {
+            title = ""; vertical = Project?.Platform is "Instagram" or "TikTok";
+            focus = true;
+        }
+        wasOpen = Open;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focus && Open) { focus = false; await first.FocusAsync(); }
+    }
+
+    private async Task Save()
+    {
+        if (Project is null || string.IsNullOrWhiteSpace(title)) return;
+        await OpenChanged.InvokeAsync(false);
+        var sb = S.Ws.AddStoryboard(Project, title, vertical);
+        S.Go(S.HrefFor(sb));
+    }
+}

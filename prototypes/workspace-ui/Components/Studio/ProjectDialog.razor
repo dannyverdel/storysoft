@@ -1,0 +1,61 @@
+@* PROTOTYPE — nieuw project, voor een klant of als eigen project (Customer = null). *@
+<Modal Open="Open" OpenChanged="OpenChanged" Title="@(Customer is null ? S.T("proj.newOwn") : S.T("proj.newFor", Customer.Name))">
+    <form class="fields" @onsubmit="Save">
+        <label>
+            <span>@S.T("f.projectName")</span>
+            <input @ref="first" @bind="name" @bind:event="oninput" placeholder="@S.T(Customer is null ? "f.projectPhOwn" : "f.projectPh")" />
+        </label>
+        <div class="two">
+            <label><span>@S.T("f.date")</span><input type="date" @bind="date" /></label>
+            <label>
+                <span>@S.T("f.platform")</span>
+                <select @bind="platform">
+                    <option value="">—</option>
+                    @foreach (var p in Platforms) { <option value="@p">@p</option> }
+                </select>
+            </label>
+        </div>
+        <div class="formfoot">
+            <button type="button" class="ghost" @onclick="() => OpenChanged.InvokeAsync(false)">@S.T("a.cancel")</button>
+            <button type="submit" class="solid" disabled="@string.IsNullOrWhiteSpace(name)">@S.T("a.add")</button>
+        </div>
+    </form>
+</Modal>
+
+@code {
+    public static readonly string[] Platforms = ["YouTube", "Instagram", "TikTok", "Vimeo", "LinkedIn", "TV"];
+
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public Customer? Customer { get; set; }
+    [Parameter] public EventCallback<Project> Created { get; set; }
+
+    private string name = "", platform = "";
+    private DateOnly? date;
+    private bool wasOpen, focus;
+    private ElementReference first;
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !wasOpen)
+        {
+            name = ""; platform = ""; date = DateOnly.FromDateTime(DateTime.Today.AddDays(30));
+            focus = true;
+        }
+        wasOpen = Open;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focus && Open) { focus = false; await first.FocusAsync(); }
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        await OpenChanged.InvokeAsync(false);
+        var p = S.Ws.AddProject(Customer, name, date, platform);
+        await Created.InvokeAsync(p);
+    }
+}

@@ -1,0 +1,242 @@
+@page "/s/{Code}"
+@*
+  PROTOTYPE — wat de klant ziet via de deellink. Geen account, geen login.
+  De UI-taal is de taal die bij het delen gekozen is; de inhoud (beschrijvingen, opmerkingen) blijft zoals geschreven.
+  ?preview=1 = voorbeeld vanuit de studio: telt niet als bekeken en reageren staat uit.
+*@
+@implements IDisposable
+@inject MockStore Store
+
+<PageTitle>@(sb?.Title ?? "storysoft")</PageTitle>
+
+@if (sb?.Share is not { } sh)
+{
+    <div class="ss cvgone">
+        <div class="card">
+            <span class="wordmark">story<b>soft</b></span>
+            <h1>Deze link werkt niet meer</h1>
+            <p>This link is no longer active. · Dieser Link ist nicht mehr aktiv.</p>
+        </div>
+    </div>
+}
+else
+{
+    var project = Store.Projects.First(p => p.Id == sb.ProjectId);
+    var org = Store.Orgs.First(o => o.Id == project.OrgId);
+    var customer = Store.Customers.FirstOrDefault(c => c.Id == project.CustomerId);
+    var visible = sb.Comments.Where(c => c.VisibleToRecipient).OrderBy(c => c.At).ToList();
+
+    <div class="ss cv">
+        @if (Preview)
+        {
+            <div class="previewbar"><Icon Name="eye" Size="15" />@T("client.previewBar", sh.RecipientName, Workspace.LanguageName(sh.Language))</div>
+        }
+        <header class="cvtop rv">
+            <span class="logo" style="background:@org.Color">@Workspace.InitialsOf(org.Name)</span>
+            <span class="from"><small>@T("client.from")</small><b>@org.Name</b></span>
+            <span class="spacer"></span>
+            <span class="lang">@sh.Language.ToUpperInvariant()</span>
+        </header>
+
+        <section class="cvhero">
+            <div>
+                <span class="eyebrow rv" style="--i:1">@(customer is null ? "" : customer.Name + " · ")@project.Name</span>
+                <h1 class="rv" style="--i:2">@sb.Title</h1>
+                <p class="lede rv" style="--i:3">@T("client.intro", sh.RecipientName.Split(' ')[0])</p>
+                <ul class="cvfacts rv" style="--i:4">
+                    <li><small>@T("client.shots")</small><b>@sb.Frames.Count.ToString("00")</b></li>
+                    <li><small>@T("client.runtime")</small><b>@sb.Duration</b></li>
+                    <li><small>@T("client.format")</small><b>@(sb.Vertical ? "9:16" : "16:9")</b></li>
+                </ul>
+                <div class="hero-actions rv" style="--i:5">
+                    <button class="cta light" disabled="@(sb.Frames.Count == 0)" @onclick="() => Play(0)">
+                        @T("client.watch")<span class="ci"><Icon Name="play" Size="14" /></span>
+                    </button>
+                    <a class="ghostlight" href="@($"s/{Code}{(Preview ? "?preview=1" : "")}#shots")">@T("client.browse")<Icon Name="down" Size="15" /></a>
+                </div>
+            </div>
+            @if (sb.Frames.Count > 0)
+            {
+                <div class="reel" aria-hidden="true">
+                    <small></small>
+                    @foreach (var f in sb.Frames.Take(3).Reverse())
+                    {
+                        <span class="print">
+                            <FrameThumb Frame="f" Vertical="false" />
+                            <span class="cap"><b>@T("framing." + f.Framing)</b><span>#@((sb.Frames.IndexOf(f) + 1).ToString("00")) · @(f.Seconds)s</span></span>
+                        </span>
+                    }
+                </div>
+            }
+        </section>
+
+        <main class="clientpage" id="shots">
+            @if (sh.Decision != ShareDecision.Pending)
+            {
+                var when = sh.DecidedAt?.ToString("d MMMM, HH:mm", Workspace.CultureFor(sh.Language)) ?? "";
+                <div class="decided @(sh.Decision == ShareDecision.Approved ? "ok" : "chg")">
+                    <Icon Name="@(sh.Decision == ShareDecision.Approved ? "check" : "comment")" Size="18" Stroke="2" />
+                    @(sh.Decision == ShareDecision.Approved ? T("client.approvedBanner", when) : T("client.changesBanner", when))
+                </div>
+            }
+
+            <div class="cvgrid">
+                <div class="lightbox rv" style="--i:6">
+                    <div class="sheet ro @(sb.Vertical ? "vert" : "")">
+                        @for (var i = 0; i < sb.Frames.Count; i++)
+                        {
+                            var f = sb.Frames[i];
+                            var idx = i;
+                            var onFrame = visible.Where(c => c.FrameId == f.Id).ToList();
+                            var open = onFrame.Count(c => c.IsOpen);
+                            var done = open == 0 && onFrame.Any(c => c.FromRecipient);
+                            <figure class="frame @(selected == f.Id ? "sel" : "")" style="--i:@i" @key="f.Id" @onclick="() => Toggle(f.Id)">
+                                <span class="num">@((i + 1).ToString("00"))</span>
+                                @if (open > 0) { <span class="pin cust"><Icon Name="comment" Size="12" Stroke="2" />@onFrame.Count</span> }
+                                else if (onFrame.Count > 0) { <span class="pin @(done ? "done" : "")" title="@(done ? T("client.pinDone") : null)"><Icon Name="@(done ? "check" : "comment")" Size="12" Stroke="2" />@onFrame.Count</span> }
+                                <div class="thumbwrap">
+                                    <FrameThumb Frame="f" Vertical="sb.Vertical" />
+                                    <button class="playhere" title="@T("anim.play")" @onclick="() => Play(idx)" @onclick:stopPropagation="true"><Icon Name="play" Size="18" /></button>
+                                </div>
+                                <figcaption>
+                                    <span class="tech">@T("framing." + f.Framing) · @T("angle." + f.Angle) · @T("cam." + f.Camera)</span>
+                                    <span class="subj">@(f.Seconds)s</span>
+                                    @if (f.Description != "") { <span class="desc">@f.Description</span> }
+                                    @if (f.Audio != "") { <i>♪ @f.Audio</i> }
+                                </figcaption>
+                            </figure>
+                        }
+                    </div>
+                </div>
+
+                <aside class="card cvside rv" style="--i:7">
+                    @{
+                        var mine = visible.Count(c => c.FromRecipient);
+                        var picked = visible.Count(c => c.FromRecipient && c.ResolvedAt is not null);
+                    }
+                    <h3>@T("client.comments") <span>@visible.Count</span></h3>
+                    @if (picked > 0) { <p class="pickedsum"><Icon Name="check" Size="15" Stroke="2" />@T("client.resolvedCount", picked, mine)</p> }
+                    @foreach (var c in visible)
+                    {
+                        var onShot = selected is not null && c.FrameId == selected;
+                        <div class="cmt @(c.FromRecipient ? "cust" : "") @(c.ResolvedAt is not null ? "resolved" : "") @(onShot ? "hl" : "") @(selected is not null && !onShot ? "dim" : "")"
+                             @onclick="() => selected = c.FrameId">
+                            <div class="cmeta">
+                                <b>@c.Author</b>
+                                @if (c.FrameId is not null) { <span class="fref">#@sb.NumberOf(c.FrameId)</span> }
+                                <time>@Workspace.AgoIn(sh.Language, c.At)</time>
+                            </div>
+                            <p>@c.Text</p>
+                            @if (c.ResolvedAt is { } at)
+                            {
+                                <span class="resolvedline"><Icon Name="check" Size="14" Stroke="2" />@T("client.resolved", (c.ResolvedBy ?? org.Name).Split(' ')[0], Workspace.AgoIn(sh.Language, at))</span>
+                            }
+                        </div>
+                    }
+                    @if (visible.Count == 0) { <p class="muted">@T("client.noComments")</p> }
+                    <form class="cform" @onsubmit="Post">
+                        <input @bind="draft" @bind:event="oninput" disabled="@Preview"
+                               placeholder="@(selected is null ? T("client.commentPh") : T("client.commentOnShot", sb.NumberOf(selected)))" />
+                        <button class="solid" type="submit" disabled="@(Preview || string.IsNullOrWhiteSpace(draft))">@T("client.send")</button>
+                    </form>
+                    @if (selected is not null) { <button class="linkbtn" @onclick="() => selected = null">@T("client.allShots")</button> }
+                </aside>
+            </div>
+        </main>
+
+        @if (!Preview)
+        {
+            <div class="clientbar">
+                @if (asking)
+                {
+                    <form class="askform" @onsubmit="SendChanges">
+                        <input @ref="askInput" @bind="changeText" @bind:event="oninput" placeholder="@T("client.changesPh")" />
+                        <button type="button" class="ghost" @onclick="() => asking = false">@T("client.cancel")</button>
+                        <button type="submit" class="solid warn">@T("client.sendChanges")</button>
+                    </form>
+                }
+                else if (sh.Decision == ShareDecision.Pending)
+                {
+                    <span>@T("client.question")</span>
+                    <button class="outline" @onclick="StartAsking">@T("client.changes")</button>
+                    <button class="solid ok" @onclick="() => ShareActions.Decide(Store, sb, ShareDecision.Approved)"><Icon Name="check" Size="15" Stroke="2" />@T("client.approve")</button>
+                }
+                else
+                {
+                    <span>@(sh.Decision == ShareDecision.Approved ? T("client.youApproved") : T("client.youAskedChanges"))</span>
+                    <button class="linkbtn" @onclick="() => ShareActions.Decide(Store, sb, ShareDecision.Pending)">@T("client.undo")</button>
+                }
+            </div>
+        }
+        <footer class="cvfoot">story<b>soft</b></footer>
+    </div>
+
+    <Animatic @bind-Open="playing" Frames="sb.Frames" Vertical="sb.Vertical" Title="@sb.Title"
+              Eyebrow="@($"{org.Name} · {project.Name}")" Lang="@sh.Language" StartIndex="playFrom" />
+}
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "preview")] public string? PreviewParam { get; set; }
+
+    private bool Preview => PreviewParam is "1" or "true";
+    private Storyboard? sb;
+    private string? selected;
+    private string draft = "", changeText = "";
+    private bool asking, focusAsk, playing;
+    private int playFrom;
+
+    private void Play(int from)
+    {
+        playFrom = from;
+        playing = true;
+    }
+    private ElementReference askInput;
+
+    private string Lang => sb?.Share?.Language ?? "en";
+    private string T(string key) => Texts.Get(Lang, key);
+    private string T(string key, params object[] args) => string.Format(Workspace.CultureFor(Lang), Texts.Get(Lang, key), args);
+
+    protected override void OnInitialized() => Store.Changed += OnStoreChanged;
+
+    protected override void OnParametersSet() => sb = Store.ByShareCode(Code);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Pas tellen als de pagina echt in een browser draait (niet bij het voorrenderen) en het geen voorbeeld is.
+        if (firstRender && !Preview && sb is not null) ShareActions.MarkViewed(Store, sb);
+        if (focusAsk) { focusAsk = false; await askInput.FocusAsync(); }
+    }
+
+    private void StartAsking()
+    {
+        asking = true;
+        focusAsk = true;
+    }
+
+    private void OnStoreChanged() => InvokeAsync(() =>
+    {
+        sb = Store.ByShareCode(Code);
+        StateHasChanged();
+    });
+
+    private void Toggle(string frameId) => selected = selected == frameId ? null : frameId;
+
+    private void Post()
+    {
+        if (Preview || sb is null || string.IsNullOrWhiteSpace(draft)) return;
+        ShareActions.Comment(Store, sb, selected, draft);
+        draft = "";
+    }
+
+    private void SendChanges()
+    {
+        if (sb is null) return;
+        if (!string.IsNullOrWhiteSpace(changeText)) ShareActions.Comment(Store, sb, null, changeText);
+        ShareActions.Decide(Store, sb, ShareDecision.ChangesRequested);
+        changeText = "";
+        asking = false;
+    }
+
+    public void Dispose() => Store.Changed -= OnStoreChanged;
+}

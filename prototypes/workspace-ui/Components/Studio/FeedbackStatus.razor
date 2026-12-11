@@ -1,0 +1,21 @@
+@* PROTOTYPE — bij feedback van de klant: "markeer als opgepakt", of wie het oppakte (met heropenen). *@
+@if (C.FromRecipient)
+{
+    if (C.ResolvedAt is { } at)
+    {
+        <span class="resolvedline">
+            <Icon Name="check" Size="14" Stroke="2" /> @S.T("comments.resolvedBy", (C.ResolvedBy ?? "").Split(' ')[0], S.Ws.Ago(at))
+            <button class="linkbtn" @onclick="() => S.Ws.Reopen(C)" @onclick:stopPropagation="true" @onclick:preventDefault="true">@S.T("comments.reopen")</button>
+        </span>
+    }
+    else
+    {
+        <button class="resolvebtn" title="@S.T("comments.resolveHint")"
+                @onclick="() => S.Ws.Resolve(C)" @onclick:stopPropagation="true" @onclick:preventDefault="true"><Icon Name="check" Size="14" Stroke="2" />@S.T("comments.resolve")</button>
+    }
+}
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Comment C { get; set; } = default!;
+}

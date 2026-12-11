@@ -1,0 +1,221 @@
+@*
+  PROTOTYPE — animatic: speelt het storyboard af als filmpje. Elk shot staat zo lang in beeld als zijn duur,
+  met een langzame camerabeweging (Ken Burns), een crossfade en de geluidsregel als ondertitel.
+  Spatie = afspelen/pauze, ← → = vorige/volgende, Esc = sluiten. Gebruikt in de studio en op de deellink.
+*@
+@using System.Diagnostics
+@implements IDisposable
+
+@if (Open && Frames.Count > 0)
+{
+    var f = Frames[index];
+    var total = Frames.Sum(x => x.Seconds);
+    var start = Frames.Take(index).Sum(x => x.Seconds);
+    <div class="anim @(Vertical ? "v" : "") @(playing ? "playing" : "paused")" tabindex="-1" @ref="root" @onkeydown="Key"
+         role="dialog" aria-label="@Title">
+        <header class="animtop">
+            <div class="animttl">
+                @if (Eyebrow is not null) { <small>@Eyebrow</small> }
+                <b>@Title</b>
+            </div>
+            <span class="animcount">@T("anim.shot", index + 1, Frames.Count)</span>
+            <button class="animbtn" tabindex="-1" @onmousedown:preventDefault="true" @onclick="Close" title="Esc" aria-label="Esc">
+                <Icon Name="close" Size="18" />
+            </button>
+        </header>
+
+        <div class="animstage">
+            <div class="screen">
+                @* Beide lagen komen uit één lus, zodat Blazor ze aan hun @key herkent: de uitgaande laag is hetzelfde
+                   element als de vorige inkomende. Niets wordt opnieuw opgebouwd en de camerabeweging loopt door
+                   terwijl het nieuwe shot eroverheen invloeit. (Twee aparte <div>'s op verschillende plekken in de
+                   code herkent Blazor niet als hetzelfde element, ook niet met dezelfde @key.) *@
+                @foreach (var l in layers)
+                {
+                    if (l.Index >= Frames.Count) continue;
+                    <div class="layer kb@(l.Index % 4) @(l.Key == gen ? "front" : "")" @key="l.Key" style="--d:@(Frames[l.Index].Seconds + 1)s">
+                        <FrameThumb Frame="Frames[l.Index]" Vertical="Vertical" />
+                    </div>
+                }
+                <span class="vignette"></span>
+                @if (f.Audio != "") { <p class="subtitle" @key="(-1 - gen)">@f.Audio</p> }
+                @if (ended)
+                {
+                    <button class="replay" tabindex="-1" @onmousedown:preventDefault="true" @onclick="Replay">
+                        <Icon Name="replay" Size="20" /> @T("anim.replay")
+                    </button>
+                }
+            </div>
+        </div>
+
+        <footer class="animfoot">
+            <div class="animinfo" @key="gen">
+                <span class="shotcode">@((index + 1).ToString("00"))</span>
+                <div>
+                    <span class="tech">@Label(f)</span>
+                    @if (f.Description != "") { <p>@f.Description</p> }
+                </div>
+            </div>
+            <div class="segs">
+                @for (var i = 0; i < Frames.Count; i++)
+                {
+                    var j = i;
+                    <button class="aseg @(i < index ? "done" : i == index ? "cur" : "")" style="flex:@Frames[i].Seconds" tabindex="-1"
+                            title="@T("anim.shot", i + 1, Frames.Count)" @onmousedown:preventDefault="true" @onclick="() => Jump(j)">
+                        @if (i == index) { <i @key="gen" style="--d:@(Frames[i].Seconds)s"></i> }
+                        else { <i></i> }
+                    </button>
+                }
+            </div>
+            <div class="animctl">
+                <span class="tc">@Tc(start) <em>/ @Tc(total)</em></span>
+                <span class="spacer"></span>
+                <button class="animbtn" tabindex="-1" disabled="@(index == 0)" @onmousedown:preventDefault="true" @onclick="Prev" aria-label="←">
+                    <Icon Name="prev" Size="18" />
+                </button>
+                <button class="animbtn main" tabindex="-1" @onmousedown:preventDefault="true" @onclick="Toggle" aria-label="␣">
+                    <Icon Name="@(playing ? "pause" : "play")" Size="22" />
+                </button>
+                <button class="animbtn" tabindex="-1" disabled="@(index >= Frames.Count - 1)" @onmousedown:preventDefault="true" @onclick="Next" aria-label="→">
+                    <Icon Name="next" Size="18" />
+                </button>
+                <span class="spacer"></span>
+                <span class="keys"><kbd>␣</kbd><kbd>←</kbd><kbd>→</kbd><kbd>esc</kbd></span>
+            </div>
+        </footer>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter, EditorRequired] public List<Frame> Frames { get; set; } = [];
+    [Parameter] public bool Vertical { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Eyebrow { get; set; }
+    [Parameter] public string Lang { get; set; } = "nl";
+    [Parameter] public int StartIndex { get; set; }
+
+    private ElementReference root;
+    private readonly record struct Layer(int Key, int Index);
+    private List<Layer> layers = [];
+    private int index, gen;
+    private bool playing, ended, wasOpen, focus;
+    private double remainingMs;
+    private readonly Stopwatch sw = new();
+    private CancellationTokenSource? cts;
+
+    private string T(string key) => Texts.Get(Lang, key);
+    private string T(string key, params object[] args) => string.Format(Workspace.CultureFor(Lang), Texts.Get(Lang, key), args);
+    private string Label(Frame f) => $"{T("framing." + f.Framing)} · {T("angle." + f.Angle)} · {T("cam." + f.Camera)}";
+    private static string Tc(int s) => $"{s / 60}:{s % 60:00}";
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !wasOpen && Frames.Count > 0)
+        {
+            ended = false;
+            playing = true;
+            index = Math.Clamp(StartIndex, 0, Frames.Count - 1);
+            StartShot(index, crossfade: false);
+            focus = true;
+        }
+        if (!Open && wasOpen) Stop();
+        wasOpen = Open;
+        if (Frames.Count > 0 && index >= Frames.Count) index = Frames.Count - 1;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focus || !Open) return;
+        focus = false;
+        try { await root.FocusAsync(); } catch (InvalidOperationException) { }
+    }
+
+    private void StartShot(int i, bool crossfade = true)
+    {
+        index = i;
+        gen++;
+        // De huidige laag blijft staan als uitgaande laag; oudere lagen verdwijnen.
+        layers = crossfade && layers.Count > 0 ? [layers[^1], new Layer(gen, i)] : [new Layer(gen, i)];
+        remainingMs = Frames[i].Seconds * 1000.0;
+        if (playing) _ = RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        cts?.Cancel();
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        sw.Restart();
+        try { await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1, remainingMs)), token); }
+        catch (TaskCanceledException) { return; }
+        await InvokeAsync(() =>
+        {
+            if (token.IsCancellationRequested || !Open) return;
+            if (index < Frames.Count - 1) StartShot(index + 1);
+            else { playing = false; ended = true; }
+            StateHasChanged();
+        });
+    }
+
+    private void Pause()
+    {
+        if (!playing) return;
+        playing = false;
+        cts?.Cancel();
+        remainingMs = Math.Max(0, remainingMs - sw.Elapsed.TotalMilliseconds);
+    }
+
+    private void Play()
+    {
+        if (ended) { Replay(); return; }
+        playing = true;
+        _ = RunAsync();
+    }
+
+    private void Toggle() { if (playing) Pause(); else Play(); }
+
+    private void Replay()
+    {
+        ended = false;
+        playing = true;
+        StartShot(0);
+    }
+
+    private void Jump(int i)
+    {
+        if (i < 0 || i >= Frames.Count) return;
+        ended = false;
+        cts?.Cancel();
+        StartShot(i);
+    }
+
+    private void Next() => Jump(index + 1);
+    private void Prev() => Jump(index - 1);
+
+    private void Stop()
+    {
+        playing = false;
+        cts?.Cancel();
+    }
+
+    private async Task Close()
+    {
+        Stop();
+        await OpenChanged.InvokeAsync(false);
+    }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case " " or "k": Toggle(); break;
+            case "ArrowRight": Next(); break;
+            case "ArrowLeft": Prev(); break;
+            case "Escape": await Close(); break;
+        }
+    }
+
+    public void Dispose() => cts?.Cancel();
+}

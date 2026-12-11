@@ -1,0 +1,21 @@
+@* PROTOTYPE — eenvoudige dialoog. Klik naast het venster of op Esc-knop = sluiten. *@
+@if (Open)
+{
+    <div class="modalbg" @onclick="Close">
+        <div class="modal @Class" @onclick:stopPropagation="true">
+            <button class="x" @onclick="Close" aria-label="close"><Icon Name="close" Size="18" /></button>
+            <h2>@Title</h2>
+            @ChildContent
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private Task Close() => OpenChanged.InvokeAsync(false);
+}

@@ -1,0 +1,56 @@
+@* PROTOTYPE — bovenbalk: woordmerk, organisatiewisselaar, kruimelpad, team en ingelogde gebruiker. *@
+<div class="ss">
+    <header class="top">
+        <a class="wordmark" href="@S.Href()" aria-label="storysoft">story<i></i><b>soft</b></a>
+        <span class="navsep"></span>
+
+        <div class="orgsw @(open ? "open" : "")">
+            <button class="orgbtn" @onclick="() => open = !open" title="@S.T("org.switch")">
+                <span class="odot" style="background:@Ws.Org.Color"></span>@Ws.Org.Name<span class="caret"><Icon Name="down" Size="14" /></span>
+            </button>
+            @if (open)
+            {
+                <div class="scrim" @onclick="() => open = false"></div>
+                <div class="orgmenu">
+                    <small>@S.T("org.yours")</small>
+                    @foreach (var o in Ws.MyOrgs)
+                    {
+                        <a href="@S.Href(org: o.Id)" class="@(o.Id == Ws.Org.Id ? "cur" : "")" @onclick="() => open = false">
+                            <span class="odot" style="background:@o.Color"></span>
+                            <span><b>@o.Name</b><small>@S.T("org.members", Ws.MemberCount(o))</small></span>
+                            @if (o.Id == Ws.Org.Id) { <i><Icon Name="check" Size="16" Stroke="2" /></i> }
+                        </a>
+                    }
+                    <a class="foot" href="@S.Href("team")" @onclick="() => open = false">@S.T("org.manage")</a>
+                </div>
+            }
+        </div>
+
+        <nav class="crumbs">
+            @for (var i = 0; i < Crumbs.Count; i++)
+            {
+                var (label, href) = Crumbs[i];
+                if (i > 0) { <span class="sep">/</span> }
+                if (href is null || i == Crumbs.Count - 1) { <span class="cur">@label</span> }
+                else { <a href="@href">@label</a> }
+            }
+        </nav>
+
+        <div class="me">
+            <a class="navlink" href="@S.Href("team")"><Icon Name="users" Size="16" />@S.T("nav.team")</a>
+            <span class="lang" title="@S.T("me.langHint")">@Ws.Lang.ToUpperInvariant()</span>
+            <Avatar Initials="@Ws.User.Initials" Color="@Ws.User.Color" Size="38" Title="@Ws.User.Name" />
+        </div>
+    </header>
+
+    @ChildContent
+</div>
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter] public List<(string Label, string? Href)> Crumbs { get; set; } = [];
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private Workspace Ws => S.Ws;
+    private bool open;
+}

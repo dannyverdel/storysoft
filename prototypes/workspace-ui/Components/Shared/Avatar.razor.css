@@ -1,0 +1,1 @@
+.avatar { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 600; letter-spacing: .02em; flex: none; box-shadow: 0 0 0 2px var(--avatar-ring, #fff); }

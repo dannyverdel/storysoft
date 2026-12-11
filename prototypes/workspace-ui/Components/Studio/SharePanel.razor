@@ -1,0 +1,125 @@
+@* PROTOTYPE — delen met de klant via een link. Ontvanger en taal kies je bij het delen; de link werkt zonder account. *@
+@inject IJSRuntime JS
+
+<div class="card share">
+    @if (Storyboard.Share is null)
+    {
+        <h3>@S.T("share.title")</h3>
+        <p class="intro">@S.T("share.intro")</p>
+        <form class="fields" @onsubmit="Share">
+            <label><span>@S.T("share.recipient")</span><input @bind="name" @bind:event="oninput" placeholder="@S.T("share.recipientPh")" /></label>
+            <label><span>@S.T("f.email")</span><input type="email" @bind="email" @bind:event="oninput" /></label>
+            <label>
+                <span>@S.T("share.lang")</span>
+                <select @bind="lang">
+                    @foreach (var l in Workspace.Languages) { <option value="@l">@Workspace.LanguageName(l)</option> }
+                </select>
+                <small>@S.T("share.langHint")</small>
+            </label>
+            <button class="solid full" type="submit" disabled="@string.IsNullOrWhiteSpace(name)"><Icon Name="link" Size="15" />@S.T("share.create")</button>
+        </form>
+    }
+    else
+    {
+        var sh = Storyboard.Share;
+        <h3>@S.T("share.title")</h3>
+        <div class="who">
+            <Avatar Initials="@Workspace.InitialsOf(sh.RecipientName)" Color="@(customer?.Color ?? "#8a7f70")" Size="34" />
+            <div><b>@sh.RecipientName</b><small>@sh.RecipientEmail</small></div>
+        </div>
+        <div class="linkbox">
+            <code>@S.ShareUrl(sh).Replace("http://", "").Replace("https://", "")</code>
+            <button class="@(copied ? "copied" : "")" @onclick="() => Copy(sh)"><Icon Name="@(copied ? "check" : "copy")" Size="13" Stroke="2" />@(copied ? S.T("a.copied") : S.T("a.copy"))</button>
+        </div>
+        <div class="btnrow">
+            <a class="outline" href="@($"s/{sh.Code}?preview=1")" target="_blank" title="@S.T("share.previewHint")"><Icon Name="eye" Size="15" />@S.T("share.preview")</a>
+            <a class="outline" href="@($"s/{sh.Code}")" target="_blank" title="@S.T("share.openAsHint")"><Icon Name="upright" Size="15" />@S.T("share.openAs", sh.RecipientName.Split(' ')[0])</a>
+        </div>
+        <div class="kv">
+            <span>@S.T("share.lang")</span>
+            <select class="inline" value="@sh.Language" @onchange="e => SetLang(sh, (string)e.Value!)">
+                @foreach (var l in Workspace.Languages) { <option value="@l">@Workspace.LanguageName(l)</option> }
+            </select>
+        </div>
+        <div class="kv"><span>@S.T("share.sharedAt")</span><b>@Ws.Ago(sh.SharedAt) · @sh.SharedBy.Split(' ')[0]</b></div>
+        <div class="kv"><span>@S.T("share.viewed")</span><b>@(sh.ViewedAt is { } v ? Ws.Ago(v) : S.T("share.notViewed"))</b></div>
+        <div class="kv">
+            <span>@S.T("share.decision")</span>
+            <b class="dec @(sh.Decision switch { ShareDecision.Approved => "ok", ShareDecision.ChangesRequested => "chg", _ => "" })">
+                @(sh.Decision switch
+                {
+                    ShareDecision.Approved => S.T("share.approved", Ws.Ago(sh.DecidedAt ?? sh.SharedAt)),
+                    ShareDecision.ChangesRequested => S.T("share.changes", Ws.Ago(sh.DecidedAt ?? sh.SharedAt)),
+                    _ => S.T("share.pending"),
+                })
+            </b>
+        </div>
+        @if (sh.Decision != ShareDecision.Pending)
+        {
+            <button class="solid full" @onclick="() => Ws.Reshare(Storyboard)"><Icon Name="refresh" Size="15" />@S.T("share.reshare")</button>
+            <small class="muted">@S.T("share.reshareHint")</small>
+        }
+        @if (!confirmStop)
+        {
+            <button class="linkbtn danger" @onclick="() => confirmStop = true">@S.T("share.stop")</button>
+        }
+        else
+        {
+            <div class="confirm">
+                <p>@S.T("share.stopConfirm")</p>
+                <button class="solid danger" @onclick="Stop">@S.T("share.stopYes")</button>
+                <button class="ghost" @onclick="() => confirmStop = false">@S.T("a.cancel")</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Storyboard Storyboard { get; set; } = default!;
+
+    private Workspace Ws => S.Ws;
+    private Customer? customer => Ws.CustomerOf(Storyboard);
+    private string name = "", email = "", lang = "nl";
+    private string? prefilledFor;
+    private bool copied, confirmStop;
+
+    protected override void OnParametersSet()
+    {
+        if (Storyboard.Share is null && prefilledFor != Storyboard.Id)
+        {
+            prefilledFor = Storyboard.Id;
+            name = customer?.Contact ?? "";
+            email = customer?.Email ?? "";
+            lang = customer?.Language ?? Ws.Lang;
+        }
+    }
+
+    private void Share()
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        Ws.Share(Storyboard, name, email, lang);
+        confirmStop = false;
+    }
+
+    private void SetLang(ShareInfo sh, string l)
+    {
+        sh.Language = l;
+        Ws.Store.Notify();
+    }
+
+    private async Task Copy(ShareInfo sh)
+    {
+        copied = await JS.InvokeAsync<bool>("storysoft.copy", S.ShareUrl(sh));
+        if (!copied) return;
+        StateHasChanged();
+        await Task.Delay(1800);
+        copied = false;
+    }
+
+    private void Stop()
+    {
+        Ws.StopSharing(Storyboard);
+        confirmStop = false;
+    }
+}

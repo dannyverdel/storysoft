@@ -1,0 +1,68 @@
+@page "/prototype/shots"
+@*
+  PROTOTYPE — overzicht van alles wat de automatische schets kan: per onderwerp elk standpunt × elk kader.
+  Bedoeld om de shotbibliotheek te beoordelen, niet als product-scherm.
+*@
+
+<PageTitle>Shotbibliotheek · storysoft</PageTitle>
+
+<div class="ss">
+    <header class="top">
+        <a class="wordmark" href="prototype/workspace">story<b>soft</b></a>
+        <nav class="crumbs"><span class="cur">Shotbibliotheek</span></nav>
+        <span class="muted">@Combinations combinaties · onderwerp × standpunt × kader × camera</span>
+        <div class="me">
+            <span class="seg">
+                @foreach (var l in Workspace.Languages)
+                {
+                    <button class="@(lang == l ? "on" : "")" @onclick="() => lang = l">@l.ToUpperInvariant()</button>
+                }
+            </span>
+            <span class="seg">
+                <button class="@(!vertical ? "on" : "")" @onclick="() => vertical = false">16:9</button>
+                <button class="@(vertical ? "on" : "")" @onclick="() => vertical = true">9:16</button>
+            </span>
+            <select class="inline" @bind="camera">
+                @foreach (var c in ShotCatalog.Cameras) { <option value="@c">@Texts.Get(lang, "cam." + c)</option> }
+            </select>
+        </div>
+    </header>
+
+    <main class="page">
+        <nav class="libnav">
+            @foreach (var s in ShotCatalog.Subjects) { <a href="prototype/shots#@s">@Texts.Get(lang, "subject." + s)</a> }
+        </nav>
+        @foreach (var s in ShotCatalog.Subjects)
+        {
+            <section class="block" id="@s">
+                <h2>@Texts.Get(lang, "subject." + s)</h2>
+                <div class="libgrid @(vertical ? "v" : "")">
+                    <span></span>
+                    @foreach (var fr in ShotCatalog.Framings) { <b>@Texts.Get(lang, "framing." + fr)</b> }
+                    @foreach (var a in ShotCatalog.AnglesFor(s))
+                    {
+                        <b class="rowhead">@Texts.Get(lang, "angle." + a)</b>
+                        @foreach (var fr in ShotCatalog.Framings)
+                        {
+                            <FrameThumb Frame="Make(s, a, fr)" Vertical="vertical" />
+                        }
+                    }
+                </div>
+            </section>
+        }
+    </main>
+</div>
+
+@code {
+    private string lang = "nl";
+    private bool vertical;
+    private string camera = "static";
+
+    private int Combinations => ShotCatalog.Subjects.Sum(s => ShotCatalog.AnglesFor(s).Length) * ShotCatalog.Framings.Length * ShotCatalog.Cameras.Length;
+
+    private Frame Make(string s, string a, string fr) => new()
+    {
+        Id = $"{s}{a}{fr}{camera}{(vertical ? "v" : "h")}",
+        Subject = s, Angle = a, Framing = fr, Camera = camera, Hue = ShotCatalog.HueFor(s),
+    };
+}

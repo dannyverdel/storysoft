@@ -1,0 +1,66 @@
+# Bouwt het storysoft-prototype (Blazor WebAssembly) en zet het op GitHub Pages.
+# Eenmalig nodig: Settings → Pages → Source: "GitHub Actions".
+name: Prototype op GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "prototypes/workspace-ui/**"
+      - ".github/workflows/prototype-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Nooit twee uitrollen tegelijk; een nieuwere push wint.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publiceren
+        run: dotnet publish prototypes/workspace-ui -c Release -o out
+
+      - name: Klaarmaken voor Pages
+        working-directory: out/wwwroot
+        run: |
+          # Projectsite staat op /<repository>/, een gebruikerssite (<naam>.github.io) op /.
+          repo="${{ github.event.repository.name }}"
+          if [[ "$repo" == *.github.io ]]; then base="/"; else base="/$repo/"; fi
+          sed -i "s|<base href=\"/\" />|<base href=\"$base\" />|" index.html
+          grep -q "<base href=\"$base\" />" index.html
+          # Directe links (bijv. een deellink /s/abcd) bestaan niet als bestand: Pages toont dan 404.html,
+          # en dat is gewoon de app, die zelf de juiste pagina kiest.
+          cp index.html 404.html
+          # Pages comprimeert zelf en gebruikt de .br/.gz-varianten niet (en die van index.html hebben nog de oude base).
+          find . -type f \( -name '*.br' -o -name '*.gz' \) -delete
+          # Mappen die met _ beginnen (_framework) niet laten negeren.
+          touch .nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

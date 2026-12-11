@@ -1,0 +1,105 @@
+@page "/"
+@page "/prototype/workspace"
+@*
+  PROTOTYPE — wegwerpcode.
+  Vraag: hoe ziet de storysoft-werkruimte eruit? Gekozen richting: variant C ("doorklikken"):
+  start → klant → project → storyboard, met een echte deellink voor de klant (/s/{code}).
+  Eén accounttype; een gebruiker kan lid zijn van meerdere organisaties. UI-taal volgt het account.
+  Staat in de URL: ?user=daan&org=org-noord&view=customer&id=c-gans
+*@
+@implements IDisposable
+@inject MockStore Store
+@inject NavigationManager Nav
+
+<PageTitle>@Title</PageTitle>
+
+<CascadingValue Value="S">
+    <StudioShell Crumbs="crumbs">
+        @switch (S2.View)
+        {
+            case "customer" when customer is not null:
+                <CustomerPage @key="customer.Id" Customer="customer" />
+                break;
+            case "project" when project is not null:
+                <ProjectPage @key="project.Id" Project="project" />
+                break;
+            case "storyboard" when storyboard is not null:
+                <StoryboardPage @key="storyboard.Id" Storyboard="storyboard" />
+                break;
+            case "team":
+                <TeamPage />
+                break;
+            default:
+                <HomePage @key="S.Ws.Org.Id" />
+                break;
+        }
+    </StudioShell>
+</CascadingValue>
+
+<PrototypeBar CurrentUser="S.Ws.User" />
+
+@code {
+    [SupplyParameterFromQuery(Name = "user")] public string? UserId { get; set; }
+    [SupplyParameterFromQuery(Name = "org")] public string? OrgId { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    [SupplyParameterFromQuery(Name = "id")] public string? Id { get; set; }
+
+    private StudioContext S = default!;
+    private (string View, string? Id) S2;
+    private Customer? customer;
+    private Project? project;
+    private Storyboard? storyboard;
+    private List<(string Label, string? Href)> crumbs = [];
+    private string Title = "storysoft";
+
+    protected override void OnInitialized() => Store.Changed += OnStoreChanged;
+
+    protected override void OnParametersSet()
+    {
+        var user = Store.Users.FirstOrDefault(u => u.Id == UserId && u.Selectable) ?? Store.Users[0];
+        var orgs = Workspace.OrgsOf(Store, user);
+        var org = orgs.FirstOrDefault(o => o.Id == OrgId) ?? orgs[0];
+        S = new StudioContext(new Workspace(Store, user, org), Nav);
+        S2 = (View ?? "home", Id);
+        Resolve();
+    }
+
+    // Elke wijziging (ook vanuit de deellink in een ander tabblad) → opnieuw opzoeken en tekenen.
+    private void OnStoreChanged() => InvokeAsync(() =>
+    {
+        Resolve();
+        StateHasChanged();
+    });
+
+    private void Resolve()
+    {
+        var ws = S.Ws;
+        customer = null; project = null; storyboard = null;
+        switch (S2.View)
+        {
+            case "customer":
+                customer = ws.Customers.FirstOrDefault(c => c.Id == S2.Id);
+                break;
+            case "project":
+                project = ws.AllProjects.FirstOrDefault(p => p.Id == S2.Id);
+                customer = project is null ? null : ws.CustomerOf(project);
+                break;
+            case "storyboard":
+                storyboard = ws.AllStoryboards.FirstOrDefault(s => s.Id == S2.Id);
+                project = storyboard is null ? null : ws.ProjectOf(storyboard);
+                customer = project is null ? null : ws.CustomerOf(project);
+                break;
+        }
+
+        crumbs = [(ws.T("nav.home"), S.Href())];
+        if (customer is not null) crumbs.Add((customer.Name, S.HrefFor(customer)));
+        if (project is not null && S2.View is "project" or "storyboard") crumbs.Add((project.Name, S.HrefFor(project)));
+        if (storyboard is not null) crumbs.Add((storyboard.Title, null));
+        if (S2.View == "team") crumbs.Add((ws.T("nav.team"), null));
+
+        var last = crumbs.Count > 1 ? crumbs[^1].Label : ws.Org.Name;
+        Title = $"{last} · storysoft";
+    }
+
+    public void Dispose() => Store.Changed -= OnStoreChanged;
+}

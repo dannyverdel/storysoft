@@ -1,0 +1,193 @@
+@* PROTOTYPE — startscherm van een organisatie: wat wacht op je, klanten en eigen projecten. *@
+<main class="page">
+    <section class="hero">
+        <div class="hero-copy">
+            <span class="eyebrow rv"><span class="odot" style="background:@Ws.Org.Color"></span>@Ws.Org.Name</span>
+            @{
+                var g = Ws.Greeting;
+                var comma = g.LastIndexOf(',');
+            }
+            <h1 class="rv" style="--i:1">
+                @if (comma > 0) { @(g[..(comma + 1)])<br /><em>@(g[(comma + 1)..].Trim())</em> }
+                else { @g }
+            </h1>
+            <p class="lede rv" style="--i:2">@Summary</p>
+            <div class="hero-actions rv" style="--i:3">
+                @if (customers.Count > 0 || own.Count == 0)
+                {
+                    <button class="cta" @onclick="() => newCustomer = true">@S.T("a.newCustomer")<span class="ci"><Icon Name="plus" Size="16" /></span></button>
+                    <button class="outline" @onclick="() => newProject = true">@S.T("a.newProject")</button>
+                }
+                else
+                {
+                    <button class="cta" @onclick="() => newProject = true">@S.T("a.newProject")<span class="ci"><Icon Name="plus" Size="16" /></span></button>
+                    <button class="outline" @onclick="() => newCustomer = true">@S.T("a.newCustomer")</button>
+                }
+            </div>
+        </div>
+        @if (reel.Count > 0)
+        {
+            <div class="reel" aria-hidden="true">
+                <small class="mono rv" style="--i:4">@S.T("home.reel")</small>
+                @foreach (var sb in reel)
+                {
+                    <a class="print" href="@S.HrefFor(sb)" tabindex="-1">
+                        <FrameThumb Frame="sb.Frames[0]" Vertical="false" />
+                        <span class="cap"><b>@sb.Title</b><span>@S.T("meta.shots", sb.Frames.Count) · @sb.Duration</span></span>
+                    </a>
+                }
+            </div>
+        }
+    </section>
+
+    @if (attention.Count > 0)
+    {
+        <section class="block">
+            <div class="sechead rv" style="--i:3"><h2>@S.T("home.attention")<sup>@attention.Count.ToString("00")</sup></h2></div>
+            <ul class="attnlist">
+                @for (var i = 0; i < attention.Count; i++)
+                {
+                    var (sb, reason) = attention[i];
+                    var c = Ws.CustomerOf(sb);
+                    <li class="rv" style="--i:@(i + 4)">
+                        <a href="@S.HrefFor(sb)">
+                            @if (sb.Frames.Count > 0) { <FrameThumb Frame="sb.Frames[0]" Vertical="false" Class="mini" /> }
+                            <span class="ttl"><b>@sb.Title</b><small>@(c?.Name ?? S.T("home.ownShort")) · @Ws.ProjectOf(sb).Name</small></span>
+                            <span class="reason">@reason</span>
+                            <StatusChip Ws="Ws" Status="sb.Status" />
+                            <span class="go"><Icon Name="right" Size="16" /></span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (customers.Count == 0 && own.Count > 0) { @OwnSection }
+    @CustomerSection
+    @if (!(customers.Count == 0 && own.Count > 0)) { @OwnSection }
+</main>
+
+<CustomerDialog @bind-Open="newCustomer" />
+<ProjectDialog @bind-Open="newProject" Created="p => S.Go(S.HrefFor(p))" />
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    private Workspace Ws => S.Ws;
+
+    private List<Customer> customers = [];
+    private List<Project> own = [];
+    private List<Storyboard> reel = [];
+    private List<(Storyboard Sb, string Reason)> attention = [];
+    private bool newCustomer, newProject;
+
+    protected override void OnParametersSet()
+    {
+        // Klanten met de meeste recente activiteit eerst: de bovenste krijgt de grote tegel.
+        customers = Ws.Customers
+            .OrderByDescending(c => Ws.StoryboardsOf(c).Select(s => s.UpdatedAt).DefaultIfEmpty(DateTime.MinValue).Max())
+            .ToList();
+        own = Ws.OwnProjects;
+        attention = Ws.Attention;
+        reel = Ws.AllStoryboards.Where(s => s.Frames.Count > 0).OrderByDescending(s => s.UpdatedAt).Take(3).Reverse().ToList();
+    }
+
+    private string Summary => attention.Count switch
+    {
+        0 => S.T("home.allClear"),
+        1 => S.T("home.oneWaiting"),
+        var n => S.T("home.waiting", n),
+    };
+
+    private RenderFragment CustomerSection => __builder =>
+    {
+        <section class="block">
+            <div class="sechead rv" style="--i:5">
+                <h2>@S.T("nav.customers")<sup>@customers.Count.ToString("00")</sup></h2>
+                <button class="outline" @onclick="() => newCustomer = true"><Icon Name="plus" Size="15" />@S.T("a.newCustomer")</button>
+            </div>
+            @if (customers.Count == 0)
+            {
+                <div class="emptycard rv" style="--i:6">
+                    <b>@S.T("home.noCustomers")</b>
+                    <p>@S.T("home.noCustomersHint")</p>
+                </div>
+            }
+            else
+            {
+                <div class="tiles">
+                    @for (var i = 0; i < customers.Count; i++)
+                    {
+                        var c = customers[i];
+                        var feature = i == 0 && customers.Count > 2;
+                        var sbs = Ws.StoryboardsOf(c).OrderByDescending(s => s.UpdatedAt).ToList();
+                        var frames = sbs.SelectMany(s => s.Frames.Take(2)).Take(3).ToList();
+                        var waiting = attention.Count(a => Ws.CustomerOf(a.Sb)?.Id == c.Id);
+                        <a class="tile rv @(feature ? "feature" : "")" style="--i:@(i + 6)" href="@S.HrefFor(c)">
+                            @if (waiting > 0) { <span class="attn">@S.T("home.attnBadge", waiting)</span> }
+                            <div class="collage">
+                                @foreach (var f in frames) { <FrameThumb Frame="f" Vertical="false" /> }
+                                @for (var k = frames.Count; k < 3; k++) { <div class="blank"></div> }
+                            </div>
+                            <div class="tilebody">
+                                <span class="cmark" style="background:@c.Color">@Workspace.InitialsOf(c.Name)</span>
+                                <div>
+                                    <b>@c.Name</b>
+                                    <small>@S.T("home.customerMeta", Ws.ProjectsOf(c).Count, sbs.Count)</small>
+                                    @if (sbs.Count > 0) { <small class="muted">@S.T("meta.updated", Ws.Ago(sbs[0].UpdatedAt))</small> }
+                                </div>
+                                <span class="arrow"><Icon Name="upright" Size="16" /></span>
+                            </div>
+                        </a>
+                    }
+                    <button class="tile addtile rv" style="--i:@(customers.Count + 6)" @onclick="() => newCustomer = true">
+                        <span><Icon Name="plus" Size="20" /></span>@S.T("a.newCustomer")
+                    </button>
+                </div>
+            }
+        </section>
+    };
+
+    private RenderFragment OwnSection => __builder =>
+    {
+        <section class="block">
+            <div class="sechead rv" style="--i:5">
+                <div><h2>@S.T("home.own")<sup>@own.Count.ToString("00")</sup></h2><small>@S.T("home.ownHint")</small></div>
+                <button class="outline" @onclick="() => newProject = true"><Icon Name="plus" Size="15" />@S.T("a.newProject")</button>
+            </div>
+            @if (own.Count == 0)
+            {
+                <div class="emptycard rv" style="--i:6"><p>@S.T("home.noOwn")</p></div>
+            }
+            else
+            {
+                <ul class="agenda">
+                    @for (var i = 0; i < own.Count; i++)
+                    {
+                        var p = own[i];
+                        var sbs = Ws.StoryboardsOf(p);
+                        <li class="rv" style="--i:@(i + 6)">
+                            <a href="@S.HrefFor(p)">
+                                <span class="date">@(p.Date?.ToString("MMM", Ws.Culture).TrimEnd('.') ?? "")<b>@(p.Date?.Day.ToString() ?? "—")</b></span>
+                                <span class="plat @PlatformClass(p.Platform)">@(p.Platform ?? "—")</span>
+                                <span class="ttl">
+                                    <b>@p.Name</b>
+                                    <PhaseBar Project="p" />
+                                </span>
+                                <span class="minis">
+                                    @foreach (var sb in sbs.Take(3))
+                                    {
+                                        @if (sb.Frames.Count > 0) { <FrameThumb Frame="sb.Frames[0]" Vertical="sb.Vertical" Class="@(sb.Vertical ? "mini v" : "mini")" /> }
+                                    }
+                                    <small class="muted">@S.T("meta.storyboards", sbs.Count)</small>
+                                </span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    };
+
+    public static string PlatformClass(string? platform) => "p-" + (platform ?? "none").ToLowerInvariant();
+}

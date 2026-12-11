@@ -1,0 +1,34 @@
+@* PROTOTYPE — één project: klantwerk of eigen content. *@
+<main class="page">
+    <header class="phead">
+        @if (customer is not null)
+        {
+            <span class="cmark big rv" style="background:@customer.Color">@Workspace.InitialsOf(customer.Name)</span>
+        }
+        else
+        {
+            <span class="plat big rv @HomePage.PlatformClass(Project.Platform)">@(Project.Platform ?? "—")</span>
+        }
+        <div class="rv" style="--i:1">
+            <span class="eyebrow">@(customer?.Name ?? S.T("home.ownShort"))</span>
+            <h1>@Project.Name</h1>
+            <p><span class="mono">@Ws.Date(Project.Date)</span><PhaseBar Project="Project" Editable="true" /></p>
+        </div>
+        <div class="acts rv" style="--i:2">
+            <button class="cta" @onclick="() => newSb = true">@S.T("a.newStoryboard")<span class="ci"><Icon Name="plus" Size="16" /></span></button>
+        </div>
+    </header>
+
+    <div class="rv" style="--i:3"><ProjectBlock Project="Project" Standalone="true" /></div>
+</main>
+
+<StoryboardDialog @bind-Open="newSb" Project="Project" />
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Project Project { get; set; } = default!;
+
+    private Workspace Ws => S.Ws;
+    private Customer? customer => Ws.CustomerOf(Project);
+    private bool newSb;
+}

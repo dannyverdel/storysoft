@@ -1,0 +1,224 @@
+@* PROTOTYPE — één shot op het vel. Aangeklikt klapt het open tot editor: shotkeuzes, tekst, media. *@
+@if (!Selected)
+{
+    <figure class="frame" style="--i:@Index" data-frame="@F.Id" data-index="@Index" draggable="true" @onclick="() => Select.InvokeAsync(F.Id)">
+        <span class="num">@((Index + 1).ToString("00"))</span>
+        @if (OpenCount > 0)
+        {
+            <span class="pin cust" title="@S.T("comments.pinOpen", OpenCount)"><Icon Name="comment" Size="12" Stroke="2" />@OpenCount</span>
+        }
+        else if (CommentCount > 0)
+        {
+            var done = HasCustomerFeedback;
+            <span class="pin @(done ? "done" : "")" title="@(done ? S.T("comments.pinDone") : null)"><Icon Name="@(done ? "check" : "comment")" Size="12" Stroke="2" />@CommentCount</span>
+        }
+        <div class="thumbwrap">
+            <FrameThumb Frame="F" Vertical="Sb.Vertical" />
+            @if (F.Media is { } m) { <span class="mtag">@MediaLabel(m)</span> }
+            @if (Busy) { <span class="busy"><i></i>@S.T("media.working")</span> }
+            <button class="playhere" title="@S.T("anim.play")" @onclick="() => Play.InvokeAsync()" @onclick:stopPropagation="true"><Icon Name="play" Size="18" /></button>
+        </div>
+        <figcaption>
+            <span class="tech">@Ws.Framing(F.Framing) · @Ws.Angle(F.Angle) · @Ws.Camera(F.Camera)</span>
+            <span class="subj">@Ws.Subject(F.Subject) · @(F.Seconds)s</span>
+            @if (F.Description != "") { <span class="desc">@F.Description</span> }
+            else { <span class="desc muted">@S.T("shot.noDescription")</span> }
+            @if (F.Audio != "") { <i>♪ @F.Audio</i> }
+        </figcaption>
+    </figure>
+}
+else
+{
+    <figure class="frame editing @(Sb.Vertical ? "v" : "")" data-frame="@F.Id" data-index="@Index" data-selected="true">
+        <div class="edmedia">
+            <span class="num">@((Index + 1).ToString("00"))</span>
+            @Picture
+            <div class="mediabar">
+                <button @onclick="() => PickMedia.InvokeAsync()" title="@S.T("media.uploadHint")"><Icon Name="upload" Size="14" />@S.T("media.upload")</button>
+                <button class="@(linkOpen ? "on" : "")" @onclick="() => linkOpen = !linkOpen"><Icon Name="link" Size="14" />@S.T("media.link")</button>
+                <button class="ai" disabled="@(!AiAvailable || Busy)" title="@(AiAvailable ? S.T("media.aiHint") : S.T("media.aiOff"))" @onclick="() => Ai.InvokeAsync()"><Icon Name="sparkle" Size="14" />@S.T("media.ai")</button>
+                @if (F.Media is not null)
+                {
+                    <button @onclick="RemoveMedia" title="@S.T("media.sketchHint")"><Icon Name="pencil" Size="14" />@S.T("media.sketch")</button>
+                }
+            </div>
+            @if (linkOpen)
+            {
+                <form class="linkform" @onsubmit="SaveLink">
+                    <input @bind="linkUrl" @bind:event="oninput" placeholder="https://…/foto.jpg" />
+                    <button type="submit" class="solid" disabled="@(!IsUrl(linkUrl))">@S.T("a.add")</button>
+                </form>
+            }
+            @if (Error is not null) { <small class="err">@Error</small> }
+            <small class="muted">@S.T("media.dropHint")</small>
+        </div>
+
+        <div class="edform">
+            <span class="lbl">@S.T("shot.presets")</span>
+            <div class="presets">
+                @foreach (var p in ShotCatalog.Presets)
+                {
+                    <button class="chipbtn @(IsPreset(p) ? "on" : "")" @onclick="() => ApplyPreset(p)">@S.T("preset." + p.Key)</button>
+                }
+            </div>
+            <div class="grid2">
+                <label>
+                    <span>@S.T("shot.subject")</span>
+                    <select value="@F.Subject" @onchange="SetSubject">
+                        @foreach (var k in ShotCatalog.Subjects) { <option value="@k">@Ws.Subject(k)</option> }
+                    </select>
+                </label>
+                <label>
+                    <span>@S.T("shot.framing")</span>
+                    <select value="@F.Framing" @onchange="e => Set(() => F.Framing = (string)e.Value!)">
+                        @foreach (var k in ShotCatalog.Framings) { <option value="@k">@Ws.Framing(k)</option> }
+                    </select>
+                </label>
+                <label>
+                    <span>@S.T("shot.angle")</span>
+                    <select value="@F.Angle" @onchange="e => Set(() => F.Angle = (string)e.Value!)">
+                        @foreach (var k in ShotCatalog.AnglesFor(F.Subject)) { <option value="@k">@Ws.Angle(k)</option> }
+                    </select>
+                </label>
+                <label>
+                    <span>@S.T("shot.camera")</span>
+                    <select value="@F.Camera" @onchange="e => Set(() => F.Camera = (string)e.Value!)">
+                        <optgroup label="@S.T("shot.camGroup")">
+                            @foreach (var k in ShotCatalog.Cameras.Where(c => !ShotCatalog.IsDrone(c))) { <option value="@k">@Ws.Camera(k)</option> }
+                        </optgroup>
+                        <optgroup label="@S.T("shot.droneGroup")">
+                            @foreach (var k in ShotCatalog.Cameras.Where(ShotCatalog.IsDrone)) { <option value="@k">@Ws.Camera(k)</option> }
+                        </optgroup>
+                    </select>
+                </label>
+            </div>
+            <label>
+                <span>@S.T("shot.description")</span>
+                <textarea rows="3" @bind="F.Description" @bind:after="Changed" placeholder="@S.T("shot.descriptionPh")"></textarea>
+            </label>
+            <label>
+                <span>@S.T("shot.audio")</span>
+                <input @bind="F.Audio" @bind:after="Changed" placeholder="@S.T("shot.audioPh")" />
+            </label>
+            <div class="edfoot">
+                <span class="secs">
+                    <button @onclick="() => AddSeconds(-1)" aria-label="-1"><Icon Name="minus" Size="14" /></button>
+                    <b>@(F.Seconds)s</b>
+                    <button @onclick="() => AddSeconds(1)" aria-label="+1"><Icon Name="plus" Size="14" /></button>
+                </span>
+                <button class="iconbtn" title="@S.T("shot.left")" disabled="@(Index == 0)" @onclick="() => Move(-1)"><Icon Name="left" Size="16" /></button>
+                <button class="iconbtn" title="@S.T("shot.right")" disabled="@(Index == Sb.Frames.Count - 1)" @onclick="() => Move(1)"><Icon Name="right" Size="16" /></button>
+                <button class="iconbtn" title="@S.T("shot.duplicate")" @onclick="Duplicate"><Icon Name="copy" Size="16" /></button>
+                <button class="iconbtn danger" title="@S.T("a.delete")" @onclick="Remove"><Icon Name="trash" Size="16" /></button>
+                <span class="spacer"></span>
+                <button class="iconbtn playbtn" title="@S.T("anim.play")" @onclick="() => Play.InvokeAsync()"><Icon Name="play" Size="14" /></button>
+                <button class="solid" @onclick="() => Select.InvokeAsync(null)"><Icon Name="check" Size="15" Stroke="2" />@S.T("a.done")</button>
+            </div>
+        </div>
+    </figure>
+}
+
+@code {
+    [CascadingParameter] public StudioContext S { get; set; } = default!;
+    [Parameter, EditorRequired] public Storyboard Sb { get; set; } = default!;
+    [Parameter, EditorRequired] public Frame F { get; set; } = default!;
+    [Parameter] public int Index { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool AiAvailable { get; set; }
+    [Parameter] public int CommentCount { get; set; }
+    /// <summary>Feedback van de klant die nog niet is opgepakt.</summary>
+    [Parameter] public int OpenCount { get; set; }
+    [Parameter] public bool HasCustomerFeedback { get; set; }
+    [Parameter] public EventCallback<string?> Select { get; set; }
+    [Parameter] public EventCallback PickMedia { get; set; }
+    [Parameter] public EventCallback Ai { get; set; }
+    [Parameter] public EventCallback Play { get; set; }
+
+    private Workspace Ws => S.Ws;
+    private bool linkOpen;
+    private string linkUrl = "";
+
+    private RenderFragment Picture => __builder =>
+    {
+        <div class="thumbwrap">
+            <FrameThumb Frame="F" Vertical="Sb.Vertical" />
+            @if (F.Media is { } m) { <span class="mtag">@MediaLabel(m)</span> }
+            @if (Busy) { <span class="busy"><i></i>@S.T("media.working")</span> }
+        </div>
+    };
+
+    private string MediaLabel(Media m) => m.Kind switch
+    {
+        MediaKind.Ai => "AI",
+        MediaKind.Link => S.T("media.tagLink"),
+        _ => m.IsVideo ? S.T("media.tagVideo") : S.T("media.tagPhoto"),
+    };
+
+    private void Changed() => Ws.Touch(Sb);
+
+    private void Set(Action change)
+    {
+        change();
+        Changed();
+    }
+
+    private void SetSubject(ChangeEventArgs e)
+    {
+        F.Subject = (string)e.Value!;
+        if (!ShotCatalog.AnglesFor(F.Subject).Contains(F.Angle)) F.Angle = "front";
+        F.Hue = ShotCatalog.HueFor(F.Subject);
+        Changed();
+    }
+
+    private bool IsPreset(ShotCatalog.Preset p) =>
+        F.Subject == p.Subject && F.Framing == p.Framing && F.Angle == p.Angle && F.Camera == p.Camera;
+
+    private void ApplyPreset(ShotCatalog.Preset p)
+    {
+        F.Subject = p.Subject; F.Framing = p.Framing; F.Angle = p.Angle; F.Camera = p.Camera;
+        F.Hue = ShotCatalog.HueFor(p.Subject);
+        Changed();
+    }
+
+    private void AddSeconds(int d)
+    {
+        F.Seconds = Math.Clamp(F.Seconds + d, 1, 300);
+        Changed();
+    }
+
+    private void Move(int d) => Ws.MoveFrame(Sb, F.Id, Index + d);
+
+    private async Task Duplicate()
+    {
+        var copy = Ws.Duplicate(Sb, F);
+        await Select.InvokeAsync(copy.Id);
+    }
+
+    private async Task Remove()
+    {
+        Ws.RemoveFrame(Sb, F);
+        await Select.InvokeAsync(null);
+    }
+
+    private void RemoveMedia()
+    {
+        F.Media = null;
+        Changed();
+    }
+
+    private static bool IsUrl(string s) => Uri.TryCreate(s.Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
+
+    private static bool IsVideoUrl(string s) =>
+        System.Text.RegularExpressions.Regex.IsMatch(s, @"\.(mp4|webm|mov|m4v)(\?|#|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private void SaveLink()
+    {
+        if (!IsUrl(linkUrl)) return;
+        F.Media = new Media { Kind = MediaKind.Link, Src = linkUrl.Trim(), IsVideo = IsVideoUrl(linkUrl) };
+        linkUrl = "";
+        linkOpen = false;
+        Changed();
+    }
+}

@@ -1,0 +1,7 @@
+@* PROTOTYPE — gedeelde statuslabel. Kleur komt uit app.css (.st-*). *@
+<span class="chip @Workspace.StatusClass(Status)"><i></i>@Ws.Status(Status)</span>
+
+@code {
+    [Parameter, EditorRequired] public Workspace Ws { get; set; } = default!;
+    [Parameter] public StoryboardStatus Status { get; set; }
+}
